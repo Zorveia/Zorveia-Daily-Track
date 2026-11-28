@@ -80,27 +80,81 @@ export async function POST(request: NextRequest) {
     }
   );
 
-  if (uploadRes.status === 401 || uploadRes.status === 403) {
+  if (uploadRes.status === 401) {
     return NextResponse.json(
       {
         ok: false,
         code: "RECONNECT_REQUIRED",
         message:
-          "Google Drive permissions expired or are insufficient. Please reconnect your Google account.",
+          "Google Drive session expired. Please reconnect your Google account.",
       },
       { status: 401 }
     );
   }
 
-  if (uploadRes.status === 404 && folderId) {
+  if (uploadRes.status === 403 || uploadRes.status === 404) {
+    let googleReason = "";
+    let googleMsg = "";
+    try {
+      const errJson = (await uploadRes.json()) as {
+        error?: {
+          message?: string;
+          errors?: Array<{ reason?: string; message?: string }>;
+        };
+      };
+      googleReason = errJson.error?.errors?.[0]?.reason ?? "";
+      googleMsg = errJson.error?.message ?? "";
+    } catch {
+      // Ignore JSON parse error
+    }
+
+    if (googleReason === "accessNotConfigured") {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "API_DISABLED",
+          message:
+            "Google Drive API is not enabled in your Google Cloud project. Enable 'Google Drive API' in Google Cloud Console, then click Retry Upload.",
+        },
+        { status: 403 }
+      );
+    }
+
+    if (googleReason === "insufficientPermissions") {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "RECONNECT_REQUIRED",
+          message:
+            "Google Drive permission checkbox was not granted. Click Reconnect Google and allow Google Drive access.",
+        },
+        { status: 403 }
+      );
+    }
+
+    if (
+      uploadRes.status === 404 ||
+      googleReason === "insufficientFilePermissions" ||
+      googleReason === "notFound"
+    ) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "FOLDER_NOT_ACCESSIBLE",
+          message:
+            "This folder cannot be written to under app-only (drive.file) permission. Open Settings, click 'Create App Folder', then click Retry Upload.",
+        },
+        { status: 403 }
+      );
+    }
+
     return NextResponse.json(
       {
         ok: false,
-        code: "FOLDER_NOT_ACCESSIBLE",
-        message:
-          "Google Drive folder is not accessible with app-only (drive.file) permission. In Settings, click 'Create App Folder' to create a folder owned by this app, then retry.",
+        code: "UPLOAD_FORBIDDEN",
+        message: `Google Drive upload blocked (${uploadRes.status}): ${googleMsg || googleReason || "Permission denied"}`,
       },
-      { status: 404 }
+      { status: 403 }
     );
   }
 
