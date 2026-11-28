@@ -68,3 +68,9 @@ create policy "Allow all operations for anon products"
   to anon
   using (true)
   with check (true);
+
+grant usage on schema public to anon, authenticated;
+grant all on table public.purchases to anon, authenticated;
+grant all on table public.suppliers to anon, authenticated;
+grant all on table public.products to anon, authenticated;
+
