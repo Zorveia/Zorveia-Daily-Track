@@ -6,16 +6,18 @@ import { DashboardHeader } from "@/components/DashboardHeader";
 import { DateFilterBar } from "@/components/DateFilterBar";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { EditPurchaseModal } from "@/components/EditPurchaseModal";
+import { GoogleDriveSettings } from "@/components/GoogleDriveSettings";
 import { ProductsManager } from "@/components/ProductsManager";
 import { PurchaseTable } from "@/components/PurchaseTable";
 import { SuppliersManager } from "@/components/SuppliersManager";
 import { downloadPurchasesCsv } from "@/lib/csvExport";
 import { getPresetDateRange } from "@/lib/dateUtils";
-import { downloadPurchasesPdf } from "@/lib/pdfExport";
+import { generateAndDownloadPurchasesPdf } from "@/lib/pdfExport";
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
 import type {
   ActiveTab,
   DateFilterState,
+  GoogleDriveStatus,
   Product,
   ProductInput,
   Purchase,
@@ -66,6 +68,80 @@ export default function HomePage() {
     useState<boolean>(isSupabaseConfigured);
   const [suppliersSetupRequired, setSuppliersSetupRequired] = useState(false);
   const [productsSetupRequired, setProductsSetupRequired] = useState(false);
+
+  // Google Drive integration state
+  const [driveStatus, setDriveStatus] = useState<GoogleDriveStatus | null>(
+    null
+  );
+  const [driveStatusLoading, setDriveStatusLoading] = useState(true);
+  const [driveUploadState, setDriveUploadState] = useState<{
+    status: "idle" | "uploading" | "success" | "error";
+    message: string;
+    webViewLink?: string | null;
+    needsReconnect?: boolean;
+    pendingBlob?: Blob;
+    pendingFilename?: string;
+  }>({ status: "idle", message: "" });
+
+  const fetchDriveStatus = useCallback(async () => {
+    setDriveStatusLoading(true);
+    try {
+      const res = await fetch("/api/google-drive/status");
+      if (res.ok) {
+        const data = (await res.json()) as GoogleDriveStatus;
+        setDriveStatus(data);
+      }
+    } catch {
+      // Ignore transient status fetch failure
+    } finally {
+      setDriveStatusLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/google-drive/status")
+      .then((res) => (res.ok ? (res.json() as Promise<GoogleDriveStatus>) : null))
+      .then((data) => {
+        if (!cancelled && data) {
+          setDriveStatus(data);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) {
+          setDriveStatusLoading(false);
+        }
+      });
+
+    const id = requestAnimationFrame(() => {
+      const params = new URLSearchParams(window.location.search);
+      const driveParam = params.get("drive");
+      const reasonParam = params.get("reason");
+      if (driveParam === "connected") {
+        setActiveTab("settings");
+        setDriveUploadState({
+          status: "success",
+          message: "Google Drive connected successfully.",
+        });
+        window.history.replaceState({}, "", "/");
+      } else if (driveParam === "error") {
+        setActiveTab("settings");
+        setDriveUploadState({
+          status: "error",
+          message: reasonParam
+            ? `Google Drive connection failed: ${reasonParam}`
+            : "Google Drive connection failed.",
+        });
+        window.history.replaceState({}, "", "/");
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(id);
+    };
+  }, []);
 
   const queryPurchases = useCallback(async (filter: DateFilterState) => {
     const supabase = getSupabaseClient();
@@ -366,14 +442,92 @@ export default function HomePage() {
     downloadPurchasesCsv(purchases, dateFilter);
   }
 
-  function handleDownloadPdf() {
-    downloadPurchasesPdf(purchases, dateFilter);
+  async function uploadPdfToDrive(blob: Blob, filename: string) {
+    setDriveUploadState({
+      status: "uploading",
+      message: `PDF downloaded. Uploading "${filename}" to Google Drive...`,
+      pendingBlob: blob,
+      pendingFilename: filename,
+    });
+
+    try {
+      const formData = new FormData();
+      formData.append("file", blob, filename);
+      formData.append("filename", filename);
+
+      const res = await fetch("/api/google-drive/upload", {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = (await res.json()) as {
+        ok?: boolean;
+        name?: string;
+        webViewLink?: string | null;
+        code?: string;
+        message?: string;
+      };
+
+      if (!res.ok || !data.ok) {
+        const needsReconnect = data.code === "RECONNECT_REQUIRED";
+        if (needsReconnect) {
+          await fetchDriveStatus();
+        }
+        setDriveUploadState({
+          status: "error",
+          message:
+            data.message ??
+            "PDF downloaded locally, but Google Drive upload failed.",
+          needsReconnect,
+          pendingBlob: blob,
+          pendingFilename: filename,
+        });
+        return;
+      }
+
+      setDriveUploadState({
+        status: "success",
+        message: `PDF downloaded & uploaded to Google Drive as "${data.name ?? filename}".`,
+        webViewLink: data.webViewLink,
+      });
+    } catch {
+      setDriveUploadState({
+        status: "error",
+        message:
+          "PDF downloaded locally, but Google Drive upload failed due to a network error.",
+        pendingBlob: blob,
+        pendingFilename: filename,
+      });
+    }
   }
 
-  const tabs: { key: ActiveTab; label: string; count?: number }[] = [
+  async function handleDownloadPdf() {
+    const result = generateAndDownloadPurchasesPdf(purchases, dateFilter);
+    if (!result) return;
+
+    if (driveStatus?.connected) {
+      await uploadPdfToDrive(result.blob, result.driveFilename);
+    }
+  }
+
+  const tabs: {
+    key: ActiveTab;
+    label: string;
+    count?: number;
+    badge?: string;
+  }[] = [
     { key: "purchases", label: "Purchase Log", count: totalEntries },
     { key: "suppliers", label: "Suppliers", count: suppliers.length },
     { key: "products", label: "Products", count: products.length },
+    {
+      key: "settings",
+      label: "Settings",
+      badge: driveStatus?.connected
+        ? "Drive On"
+        : driveStatus?.needsReconnect
+          ? "Reconnect"
+          : undefined,
+    },
   ];
 
   return (
@@ -404,15 +558,29 @@ export default function HomePage() {
               }`}
             >
               <span>{tab.label}</span>
-              <span
-                className={`rounded-full px-2 py-0.5 text-xs tabular-nums ${
-                  isActive
-                    ? "bg-slate-700 text-slate-100"
-                    : "bg-slate-100 text-slate-600"
-                }`}
-              >
-                {tab.count ?? 0}
-              </span>
+              {tab.count !== undefined ? (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs tabular-nums ${
+                    isActive
+                      ? "bg-slate-700 text-slate-100"
+                      : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              ) : tab.badge ? (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs ${
+                    tab.badge === "Reconnect"
+                      ? "bg-red-100 text-red-700"
+                      : isActive
+                        ? "bg-emerald-600 text-white"
+                        : "bg-emerald-100 text-emerald-800"
+                  }`}
+                >
+                  {tab.badge}
+                </span>
+              ) : null}
             </button>
           );
         })}
@@ -429,6 +597,68 @@ export default function HomePage() {
             and run <code className="font-mono">supabase/schema.sql</code> in
             your Supabase SQL Editor.
           </p>
+        </div>
+      )}
+
+      {driveUploadState.status !== "idle" && (
+        <div
+          role="status"
+          className={`flex flex-col gap-2 rounded-xl border p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between ${
+            driveUploadState.status === "success"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+              : driveUploadState.status === "error"
+                ? "border-red-200 bg-red-50 text-red-800"
+                : "border-slate-200 bg-white text-slate-700"
+          }`}
+        >
+          <span className="font-medium">{driveUploadState.message}</span>
+          <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+            {driveUploadState.webViewLink && (
+              <a
+                href={driveUploadState.webViewLink}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-md bg-emerald-700 px-3 py-1 font-semibold text-white hover:bg-emerald-800"
+              >
+                Open in Drive
+              </a>
+            )}
+            {driveUploadState.status === "error" &&
+              driveUploadState.pendingBlob &&
+              driveUploadState.pendingFilename && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    uploadPdfToDrive(
+                      driveUploadState.pendingBlob!,
+                      driveUploadState.pendingFilename!
+                    )
+                  }
+                  className="rounded-md bg-red-700 px-3 py-1 font-semibold text-white hover:bg-red-800"
+                >
+                  Retry Upload
+                </button>
+              )}
+            {driveUploadState.needsReconnect && (
+              <a
+                href="/api/google-drive/auth"
+                className="rounded-md bg-slate-900 px-3 py-1 font-semibold text-white hover:bg-slate-800"
+              >
+                Reconnect Google
+              </a>
+            )}
+            {driveUploadState.status !== "uploading" && (
+              <button
+                type="button"
+                onClick={() =>
+                  setDriveUploadState({ status: "idle", message: "" })
+                }
+                className="rounded-md border border-current/20 px-2 py-1 font-medium hover:bg-black/5"
+              >
+                Dismiss
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -491,6 +721,14 @@ export default function HomePage() {
           onUpdate={handleUpdateProduct}
           onDelete={handleDeleteProduct}
           onBulkImport={handleBulkImportProducts}
+        />
+      )}
+
+      {activeTab === "settings" && (
+        <GoogleDriveSettings
+          status={driveStatus}
+          loadingStatus={driveStatusLoading}
+          onRefreshStatus={fetchDriveStatus}
         />
       )}
 

@@ -73,5 +73,14 @@ export interface ProductInput {
   default_supplier: string | null;
 }
 
-export type ActiveTab = "purchases" | "suppliers" | "products";
+export type ActiveTab = "purchases" | "suppliers" | "products" | "settings";
+
+export interface GoogleDriveStatus {
+  configured: boolean;
+  connected: boolean;
+  needsReconnect: boolean;
+  email: string | null;
+  folderId: string | null;
+  folderName: string | null;
+}
 

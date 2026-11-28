@@ -14,11 +14,41 @@ function formatPdfRs(amount: number): string {
   return `Rs. ${plainInrNumberFormatter.format(amount)}`;
 }
 
-export function downloadPurchasesPdf(
+export function getExpenseReportPdfFilename(
+  filter: DateFilterState,
+  purchases: Purchase[]
+): string {
+  if (filter.preset !== "all" && filter.fromDate && filter.toDate) {
+    if (filter.fromDate === filter.toDate) {
+      return `Expense_Report_${filter.fromDate}.pdf`;
+    }
+    return `Expense_Report_${filter.fromDate}_to_${filter.toDate}.pdf`;
+  }
+
+  if (purchases.length > 0) {
+    const dates = purchases.map((p) => p.purchase_date).sort();
+    const minDate = dates[0];
+    const maxDate = dates[dates.length - 1];
+    if (minDate === maxDate) {
+      return `Expense_Report_${minDate}.pdf`;
+    }
+    return `Expense_Report_${minDate}_to_${maxDate}.pdf`;
+  }
+
+  return "Expense_Report_all-dates.pdf";
+}
+
+export interface GeneratedPdfResult {
+  blob: Blob;
+  localFilename: string;
+  driveFilename: string;
+}
+
+export function generateAndDownloadPurchasesPdf(
   purchases: Purchase[],
   filter: DateFilterState
-): void {
-  if (purchases.length === 0) return;
+): GeneratedPdfResult | null {
+  if (purchases.length === 0) return null;
 
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const totalAmount = purchases.reduce((sum, p) => sum + Number(p.amount), 0);
@@ -151,5 +181,18 @@ export function downloadPurchasesPdf(
     },
   });
 
-  doc.save(getExportFilename(filter, purchases, "pdf"));
+  const localFilename = getExportFilename(filter, purchases, "pdf");
+  const driveFilename = getExpenseReportPdfFilename(filter, purchases);
+  const blob = doc.output("blob");
+
+  doc.save(localFilename);
+
+  return { blob, localFilename, driveFilename };
+}
+
+export function downloadPurchasesPdf(
+  purchases: Purchase[],
+  filter: DateFilterState
+): void {
+  generateAndDownloadPurchasesPdf(purchases, filter);
 }
