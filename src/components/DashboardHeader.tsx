@@ -22,14 +22,25 @@ export function DashboardHeader({
   return (
     <header className="space-y-4">
       <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-            Daily Purchase Log
-          </h1>
-          <p className="text-sm text-slate-500">
-            Showing records for{" "}
-            <span className="font-medium text-slate-700">{filterLabel}</span>
-          </p>
+        <div className="flex items-center gap-3.5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/zorveia-logo.png"
+            alt="Zorveia Daily Track"
+            className="h-12 w-12 shrink-0 rounded-full shadow-xs sm:h-14 sm:w-14"
+          />
+          <div>
+            <p className="text-xs font-bold uppercase tracking-widest text-[#3b0764]">
+              Zorveia
+            </p>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+              Daily Purchase Log
+            </h1>
+            <p className="text-sm text-slate-500">
+              Showing records for{" "}
+              <span className="font-medium text-slate-700">{filterLabel}</span>
+            </p>
+          </div>
         </div>
       </div>
 
