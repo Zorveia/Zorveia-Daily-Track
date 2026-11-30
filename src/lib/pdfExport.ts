@@ -1,7 +1,7 @@
 import { jsPDF } from "jspdf";
 import autoTable, { type RowInput } from "jspdf-autotable";
 import { getExportFilename } from "@/lib/csvExport";
-import { describeDateFilter, formatDisplayDate } from "@/lib/dateUtils";
+import { describeDateFilter, formatDisplayDate, getTodayString } from "@/lib/dateUtils";
 import type { DateFilterState, Purchase } from "@/types/purchase";
 
 const plainInrNumberFormatter = new Intl.NumberFormat("en-IN", {
@@ -20,9 +20,9 @@ export function getExpenseReportPdfFilename(
 ): string {
   if (filter.preset !== "all" && filter.fromDate && filter.toDate) {
     if (filter.fromDate === filter.toDate) {
-      return `Expense_Report_${filter.fromDate}.pdf`;
+      return `${filter.fromDate}.pdf`;
     }
-    return `Expense_Report_${filter.fromDate}_to_${filter.toDate}.pdf`;
+    return `${filter.fromDate}_to_${filter.toDate}.pdf`;
   }
 
   if (purchases.length > 0) {
@@ -30,12 +30,12 @@ export function getExpenseReportPdfFilename(
     const minDate = dates[0];
     const maxDate = dates[dates.length - 1];
     if (minDate === maxDate) {
-      return `Expense_Report_${minDate}.pdf`;
+      return `${minDate}.pdf`;
     }
-    return `Expense_Report_${minDate}_to_${maxDate}.pdf`;
+    return `${minDate}_to_${maxDate}.pdf`;
   }
 
-  return "Expense_Report_all-dates.pdf";
+  return `${getTodayString()}.pdf`;
 }
 
 export interface GeneratedPdfResult {
