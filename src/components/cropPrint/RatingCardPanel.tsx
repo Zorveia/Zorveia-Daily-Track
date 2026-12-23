@@ -2,20 +2,49 @@
 
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import QRCode from "qrcode";
-import type { RatingCardSettings } from "@/lib/cropPrint/types";
+import type {
+  Marketplace,
+  PlatformRatingCardConfig,
+  RatingCardSettingsByPlatform,
+} from "@/lib/cropPrint/types";
 
 interface RatingCardPanelProps {
-  settings: RatingCardSettings;
-  onChange: (next: RatingCardSettings) => void;
+  activePlatform: Exclude<Marketplace, "unknown">;
+  onPlatformChange: (p: Exclude<Marketplace, "unknown">) => void;
+  settingsByPlatform: RatingCardSettingsByPlatform;
+  onChange: (next: RatingCardSettingsByPlatform) => void;
 }
 
-export function RatingCardPanel({ settings, onChange }: RatingCardPanelProps) {
+const PLATFORMS: {
+  key: Exclude<Marketplace, "unknown">;
+  label: string;
+}[] = [
+  { key: "meesho", label: "Meesho" },
+  { key: "flipkart", label: "Flipkart" },
+  { key: "amazon", label: "Amazon" },
+  { key: "snapdeal", label: "Snapdeal" },
+];
+
+export function RatingCardPanel({
+  activePlatform,
+  onPlatformChange,
+  settingsByPlatform,
+  onChange,
+}: RatingCardPanelProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [generatedQr, setGeneratedQr] = useState<string>("");
+  const current = settingsByPlatform[activePlatform];
+
+  function updateCurrent(patch: Partial<PlatformRatingCardConfig>) {
+    onChange({
+      ...settingsByPlatform,
+      [activePlatform]: { ...current, ...patch },
+    });
+  }
 
   useEffect(() => {
     let cancelled = false;
-    QRCode.toDataURL(settings.meeshoLink || "https://meesho.com", {
+    QRCode.toDataURL(current.link || "https://meesho.com", {
       width: 240,
       margin: 1,
       errorCorrectionLevel: "M",
@@ -27,7 +56,7 @@ export function RatingCardPanel({ settings, onChange }: RatingCardPanelProps) {
     return () => {
       cancelled = true;
     };
-  }, [settings.meeshoLink]);
+  }, [current.link]);
 
   function handleCustomQrUpload(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -36,118 +65,147 @@ export function RatingCardPanel({ settings, onChange }: RatingCardPanelProps) {
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {
-        onChange({ ...settings, customQrDataUrl: reader.result });
+        updateCurrent({ customQrDataUrl: reader.result });
       }
     };
     reader.readAsDataURL(file);
   }
 
-  const activeQr = settings.customQrDataUrl || generatedQr;
+  const activeQr = current.customQrDataUrl || generatedQr;
+  const platformTitle =
+    PLATFORMS.find((p) => p.key === activePlatform)?.label ?? "Meesho";
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h3 className="text-sm font-semibold text-slate-900">
-            Meesho Rating / Thank You Card
-          </h3>
-          <p className="text-xs text-slate-500">
-            Automatically placed below Meesho labels only (shrinks label
-            proportionally so barcodes stay untouched).
-          </p>
-        </div>
-
-        <label className="inline-flex cursor-pointer items-center gap-2.5">
-          <input
-            type="checkbox"
-            checked={settings.enabled}
-            onChange={(e) =>
-              onChange({ ...settings, enabled: e.target.checked })
-            }
-            className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
-          />
-          <span className="text-xs font-semibold text-slate-800">
-            Rating card generator
-          </span>
-        </label>
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          Rating / Thank You Card
+        </span>
       </div>
 
-      {settings.enabled && (
-        <div className="grid grid-cols-1 gap-5 border-t border-slate-100 pt-4 lg:grid-cols-2">
-          {/* Settings Form */}
-          <div className="space-y-3">
-            <div>
-              <label
-                htmlFor="rc-link"
-                className="mb-1 block text-xs font-medium text-slate-700"
-              >
-                Meesho Review / Store Link
-              </label>
-              <input
-                id="rc-link"
-                type="url"
-                value={settings.meeshoLink}
-                onChange={(e) =>
-                  onChange({ ...settings, meeshoLink: e.target.value })
-                }
-                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
-              />
-            </div>
+      {/* Platform selector for per-platform saved text & link */}
+      <div className="flex flex-wrap gap-1.5">
+        {PLATFORMS.map((p) => {
+          const isSel = activePlatform === p.key;
+          const isOn = settingsByPlatform[p.key].enabled;
+          return (
+            <button
+              key={p.key}
+              type="button"
+              onClick={() => onPlatformChange(p.key)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                isSel
+                  ? "bg-slate-700 text-white"
+                  : "bg-[#1a1f2b] text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              <span>{p.label}</span>
+              {isOn && (
+                <span className="h-1.5 w-1.5 rounded-full bg-[#b6f542]" />
+              )}
+            </button>
+          );
+        })}
+      </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="rc-heading"
-                  className="mb-1 block text-xs font-medium text-slate-700"
-                >
-                  Heading
-                </label>
-                <input
-                  id="rc-heading"
-                  type="text"
-                  value={settings.heading}
-                  onChange={(e) =>
-                    onChange({ ...settings, heading: e.target.value })
-                  }
-                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+      {/* Toggle */}
+      <label className="flex cursor-pointer items-center gap-2.5">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={current.enabled}
+          onClick={() => updateCurrent({ enabled: !current.enabled })}
+          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition ${
+            current.enabled ? "bg-[#b6f542]" : "bg-slate-700"
+          }`}
+        >
+          <span
+            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
+              current.enabled ? "translate-x-4.5" : "translate-x-1"
+            }`}
+          />
+        </button>
+        <span className="text-xs font-semibold text-slate-200">
+          Rating card generator ({platformTitle})
+        </span>
+      </label>
+
+      {current.enabled && (
+        <div className="space-y-3 rounded-xl border border-slate-800 bg-[#0f131b] p-3">
+          <div>
+            <label
+              htmlFor="rc-link"
+              className="mb-1 block text-[11px] font-medium text-slate-400"
+            >
+              {platformTitle} review / store link
+            </label>
+            <input
+              id="rc-link"
+              type="url"
+              value={current.link}
+              onChange={(e) => updateCurrent({ link: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-[#141923] px-3 py-1.5 text-xs text-white focus:border-[#b6f542] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="rc-heading"
+              className="mb-1 block text-[11px] font-medium text-slate-400"
+            >
+              Text 1 (Heading)
+            </label>
+            <input
+              id="rc-heading"
+              type="text"
+              value={current.heading}
+              onChange={(e) => updateCurrent({ heading: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-[#141923] px-3 py-1.5 text-xs font-semibold text-white focus:border-[#b6f542] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="rc-subheading"
+              className="mb-1 block text-[11px] font-medium text-slate-400"
+            >
+              Text 2 (Subheading)
+            </label>
+            <input
+              id="rc-subheading"
+              type="text"
+              value={current.subheading}
+              onChange={(e) => updateCurrent({ subheading: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-[#141923] px-3 py-1.5 text-xs font-semibold text-white focus:border-[#b6f542] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="rc-note"
+              className="mb-1 block text-[11px] font-medium text-slate-400"
+            >
+              Text 3 (Return &amp; support note)
+            </label>
+            <textarea
+              id="rc-note"
+              rows={3}
+              value={current.returnNote}
+              onChange={(e) => updateCurrent({ returnNote: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-[#141923] px-3 py-1.5 text-xs text-white focus:border-[#b6f542] focus:outline-none"
+            />
+          </div>
+
+          <div className="flex items-center gap-3 border-t border-slate-800 pt-2.5">
+            <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-white p-1">
+              {activeQr ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={activeQr}
+                  alt="QR Preview"
+                  className="h-full w-full object-contain"
                 />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="rc-subheading"
-                  className="mb-1 block text-xs font-medium text-slate-700"
-                >
-                  Subheading
-                </label>
-                <input
-                  id="rc-subheading"
-                  type="text"
-                  value={settings.subheading}
-                  onChange={(e) =>
-                    onChange({ ...settings, subheading: e.target.value })
-                  }
-                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="rc-note"
-                className="mb-1 block text-xs font-medium text-slate-700"
-              >
-                Return & Support Note
-              </label>
-              <textarea
-                id="rc-note"
-                rows={3}
-                value={settings.returnNote}
-                onChange={(e) =>
-                  onChange({ ...settings, returnNote: e.target.value })
-                }
-                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
-              />
+              ) : null}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -161,75 +219,23 @@ export function RatingCardPanel({ settings, onChange }: RatingCardPanelProps) {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#141923] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-500"
               >
                 Upload custom QR
               </button>
-              {settings.customQrDataUrl && (
+              {current.customQrDataUrl && (
                 <button
                   type="button"
-                  onClick={() =>
-                    onChange({ ...settings, customQrDataUrl: null })
-                  }
-                  className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50"
+                  onClick={() => updateCurrent({ customQrDataUrl: null })}
+                  className="rounded-lg border border-red-900/60 bg-red-950/40 px-2.5 py-1.5 text-xs font-medium text-red-300 hover:bg-red-950"
                 >
                   Remove
                 </button>
               )}
             </div>
           </div>
-
-          {/* Live B&W Card Preview */}
-          <div className="space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Card Preview (Black & White Vector Print)
-            </p>
-            <div className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-3">
-              <div className="border border-black bg-white px-2 py-1 text-center text-[10px] font-bold tracking-wide text-black">
-                QUALITY PRODUCTS - SAFE PACKAGING - BEST SERVICE
-              </div>
-              <div className="flex items-stretch gap-2.5 border border-black bg-white p-2">
-                <div className="flex w-20 shrink-0 items-center justify-center">
-                  {activeQr ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={activeQr}
-                      alt="QR Preview"
-                      className="h-20 w-20 object-contain"
-                    />
-                  ) : (
-                    <div className="h-20 w-20 bg-slate-100" />
-                  )}
-                </div>
-
-                <div className="flex min-w-0 flex-1 flex-col justify-between gap-1.5">
-                  <div className="bg-black px-2 py-1 text-center text-[10px] font-bold italic text-white">
-                    THANK YOU FOR SHOPPING WITH US
-                  </div>
-
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-[11px] font-bold text-black">
-                        {settings.heading || "RATE US 5 STARS ON MEESHO"}
-                      </p>
-                      <p className="truncate text-[10px] font-bold text-black">
-                        {settings.subheading || "YOUR SUPPORT MATTERS!"}
-                      </p>
-                    </div>
-                    <div className="shrink-0 bg-black px-1.5 py-0.5 text-[10px] tracking-tight text-white">
-                      ★★★★★
-                    </div>
-                  </div>
-
-                  <p className="whitespace-pre-line text-[9px] leading-tight text-black">
-                    {settings.returnNote}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
         </div>
       )}
-    </section>
+    </div>
   );
 }

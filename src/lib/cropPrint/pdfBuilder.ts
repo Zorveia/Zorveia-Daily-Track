@@ -8,11 +8,13 @@ import {
 import QRCode from "qrcode";
 import type {
   AnalyzedPage,
+  LayoutOptions,
   LoadedPdfFile,
   NormalizedBox,
   PaperSize,
+  PlatformRatingCardConfig,
   PrintMode,
-  RatingCardSettings,
+  RatingCardSettingsByPlatform,
   StampOptions,
 } from "@/lib/cropPrint/types";
 import { getTodayString } from "@/lib/dateUtils";
@@ -21,49 +23,82 @@ const PT_PER_INCH = 72;
 const A4_WIDTH = 595.28;
 const A4_HEIGHT = 841.89;
 
-function getPaperConfig(paperSize: PaperSize): {
-  width: number;
-  height: number;
-  cols: number;
-  rows: number;
-  isThermal: boolean;
-} {
+interface SlotRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  preferRotate?: boolean;
+}
+
+function getPaperDimensions(
+  paperSize: PaperSize,
+  fallbackW: number,
+  fallbackH: number
+): { width: number; height: number; isThermal: boolean; isA4: boolean } {
   switch (paperSize) {
     case "4x6":
-      return {
-        width: 4 * PT_PER_INCH,
-        height: 6 * PT_PER_INCH,
-        cols: 1,
-        rows: 1,
-        isThermal: true,
-      };
+      return { width: 4 * PT_PER_INCH, height: 6 * PT_PER_INCH, isThermal: true, isA4: false };
     case "4x4":
-      return {
-        width: 4 * PT_PER_INCH,
-        height: 4 * PT_PER_INCH,
-        cols: 1,
-        rows: 1,
-        isThermal: true,
-      };
+      return { width: 4 * PT_PER_INCH, height: 4 * PT_PER_INCH, isThermal: true, isA4: false };
     case "3x5":
-      return {
-        width: 3 * PT_PER_INCH,
-        height: 5 * PT_PER_INCH,
-        cols: 1,
-        rows: 1,
-        isThermal: true,
-      };
-    case "a4_1":
-      return { width: A4_WIDTH, height: A4_HEIGHT, cols: 1, rows: 1, isThermal: false };
-    case "a4_2":
-      return { width: A4_WIDTH, height: A4_HEIGHT, cols: 1, rows: 2, isThermal: false };
-    case "a4_4":
-      return { width: A4_WIDTH, height: A4_HEIGHT, cols: 2, rows: 2, isThermal: false };
-    case "a4_6":
-      return { width: A4_WIDTH, height: A4_HEIGHT, cols: 2, rows: 3, isThermal: false };
-    case "a4_8":
-      return { width: A4_WIDTH, height: A4_HEIGHT, cols: 2, rows: 4, isThermal: false };
+      return { width: 3 * PT_PER_INCH, height: 5 * PT_PER_INCH, isThermal: true, isA4: false };
+    case "original":
+      return { width: fallbackW, height: fallbackH, isThermal: true, isA4: false };
+    default:
+      return { width: A4_WIDTH, height: A4_HEIGHT, isThermal: false, isA4: true };
   }
+}
+
+function getA4Slots(
+  paperSize: PaperSize,
+  margin: number,
+  pad: number
+): { slots: SlotRect[]; cols: number; rows: number } {
+  const usableW = A4_WIDTH - margin * 2;
+  const usableH = A4_HEIGHT - margin * 2;
+
+  if (paperSize === "a4_smart") {
+    // 6-up Smart fit: top 4 portrait (2x2) + bottom 2 rotated landscape (2x1)
+    const topH = usableH * 0.66;
+    const botH = usableH * 0.34;
+    const colW = usableW / 2;
+    const rowTopH = topH / 2;
+
+    const slots: SlotRect[] = [
+      { x: margin + pad, y: A4_HEIGHT - margin - rowTopH + pad, w: colW - pad * 2, h: rowTopH - pad * 2 },
+      { x: margin + colW + pad, y: A4_HEIGHT - margin - rowTopH + pad, w: colW - pad * 2, h: rowTopH - pad * 2 },
+      { x: margin + pad, y: A4_HEIGHT - margin - rowTopH * 2 + pad, w: colW - pad * 2, h: rowTopH - pad * 2 },
+      { x: margin + colW + pad, y: A4_HEIGHT - margin - rowTopH * 2 + pad, w: colW - pad * 2, h: rowTopH - pad * 2 },
+      { x: margin + pad, y: margin + pad, w: colW - pad * 2, h: botH - pad * 2, preferRotate: true },
+      { x: margin + colW + pad, y: margin + pad, w: colW - pad * 2, h: botH - pad * 2, preferRotate: true },
+    ];
+    return { slots, cols: 2, rows: 3 };
+  }
+
+  const gridMap: Record<string, { cols: number; rows: number }> = {
+    a4_1: { cols: 1, rows: 1 },
+    a4_2: { cols: 1, rows: 2 },
+    a4_4: { cols: 2, rows: 2 },
+    a4_6: { cols: 2, rows: 3 },
+    a4_8: { cols: 2, rows: 4 },
+  };
+  const { cols, rows } = gridMap[paperSize] ?? { cols: 2, rows: 2 };
+  const cellW = usableW / cols;
+  const cellH = usableH / rows;
+  const slots: SlotRect[] = [];
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      slots.push({
+        x: margin + c * cellW + pad,
+        y: A4_HEIGHT - margin - (r + 1) * cellH + pad,
+        w: cellW - pad * 2,
+        h: cellH - pad * 2,
+      });
+    }
+  }
+  return { slots, cols, rows };
 }
 
 interface VectorFonts {
@@ -79,13 +114,7 @@ function drawFiveStarsVector(
   boxW: number,
   boxH: number
 ) {
-  page.drawRectangle({
-    x,
-    y,
-    width: boxW,
-    height: boxH,
-    color: rgb(0, 0, 0),
-  });
+  page.drawRectangle({ x, y, width: boxW, height: boxH, color: rgb(0, 0, 0) });
 
   const starSpacing = boxW / 5;
   const radius = Math.min(starSpacing * 0.34, boxH * 0.34);
@@ -96,18 +125,14 @@ function drawFiveStarsVector(
     const cx = x + starSpacing * (s + 0.5);
     const pts: string[] = [];
     for (let i = 0; i < 10; i++) {
-      const angle = (Math.PI / 2) + (i * Math.PI) / 5;
+      const angle = Math.PI / 2 + (i * Math.PI) / 5;
       const r = i % 2 === 0 ? radius : innerRadius;
       const px = cx + Math.cos(angle) * r;
       const py = cy + Math.sin(angle) * r;
       pts.push(`${i === 0 ? "M" : "L"} ${px.toFixed(2)} ${py.toFixed(2)}`);
     }
     pts.push("Z");
-    page.drawSvgPath(pts.join(" "), {
-      x: 0,
-      y: 0,
-      color: rgb(1, 1, 1),
-    });
+    page.drawSvgPath(pts.join(" "), { x: 0, y: 0, color: rgb(1, 1, 1) });
   }
 }
 
@@ -125,13 +150,7 @@ function drawVectorQr(
   const quiet = 1;
   const moduleSize = size / (count + quiet * 2);
 
-  page.drawRectangle({
-    x,
-    y,
-    width: size,
-    height: size,
-    color: rgb(1, 1, 1),
-  });
+  page.drawRectangle({ x, y, width: size, height: size, color: rgb(1, 1, 1) });
 
   for (let r = 0; r < count; r++) {
     for (let c = 0; c < count; c++) {
@@ -179,17 +198,17 @@ async function drawRatingCardVector(
   outDoc: PDFDocument,
   page: PDFPage,
   fonts: VectorFonts,
-  settings: RatingCardSettings,
+  settings: PlatformRatingCardConfig,
+  enlargeQr: boolean,
   x: number,
   y: number,
   w: number,
   h: number
 ) {
-  const topStripH = Math.max(12, h * 0.14);
+  const topStripH = Math.max(11, h * 0.14);
   const gap = 2;
   const boxH = h - topStripH - gap;
 
-  // 1. Top bordered strip
   page.drawRectangle({
     x,
     y: y + boxH + gap,
@@ -216,7 +235,6 @@ async function drawRatingCardVector(
     color: rgb(0, 0, 0),
   });
 
-  // 2. Main bordered box below
   page.drawRectangle({
     x,
     y,
@@ -228,7 +246,8 @@ async function drawRatingCardVector(
   });
 
   const pad = 4;
-  const qrSize = Math.min(boxH - pad * 2, w * 0.32);
+  const maxQrFrac = enlargeQr ? 0.36 : 0.3;
+  const qrSize = Math.min(boxH - pad * 2, w * maxQrFrac);
   const qrX = x + pad;
   const qrY = y + (boxH - qrSize) / 2;
 
@@ -241,18 +260,16 @@ async function drawRatingCardVector(
         : await outDoc.embedJpg(buf);
       page.drawImage(img, { x: qrX, y: qrY, width: qrSize, height: qrSize });
     } catch {
-      drawVectorQr(page, settings.meeshoLink, qrX, qrY, qrSize);
+      drawVectorQr(page, settings.link, qrX, qrY, qrSize);
     }
   } else {
-    drawVectorQr(page, settings.meeshoLink, qrX, qrY, qrSize);
+    drawVectorQr(page, settings.link, qrX, qrY, qrSize);
   }
 
-  // Right column
-  const rightX = qrX + qrSize + pad * 1.5;
+  const rightX = qrX + qrSize + pad * 1.4;
   const rightW = x + w - pad - rightX;
 
-  // Right top black bar
-  const bannerH = Math.max(12, boxH * 0.2);
+  const bannerH = Math.max(11, boxH * 0.2);
   const bannerY = y + boxH - pad - bannerH;
   page.drawRectangle({
     x: rightX,
@@ -281,15 +298,14 @@ async function drawRatingCardVector(
     color: rgb(1, 1, 1),
   });
 
-  // Right middle: heading + subheading + 5 stars box
   const starsW = Math.min(54, rightW * 0.32);
-  const starsH = Math.max(11, boxH * 0.17);
+  const starsH = Math.max(10, boxH * 0.17);
   const textColW = rightW - starsW - 4;
   const midTopY = bannerY - 4;
 
   let headSize = Math.min(8, boxH * 0.11);
   while (
-    headSize > 4.2 &&
+    headSize > 4 &&
     fonts.bold.widthOfTextAtSize(settings.heading, headSize) > textColW
   ) {
     headSize -= 0.3;
@@ -302,9 +318,9 @@ async function drawRatingCardVector(
     color: rgb(0, 0, 0),
   });
 
-  let subSize = Math.max(4, headSize * 0.85);
+  let subSize = Math.max(3.8, headSize * 0.85);
   while (
-    subSize > 3.8 &&
+    subSize > 3.6 &&
     fonts.bold.widthOfTextAtSize(settings.subheading, subSize) > textColW
   ) {
     subSize -= 0.25;
@@ -325,13 +341,12 @@ async function drawRatingCardVector(
     starsH
   );
 
-  // Right bottom: return note
-  const noteTopY = midTopY - headSize - subSize - 6;
+  const noteTopY = midTopY - headSize - subSize - 5;
   const noteBottomY = y + pad;
   const availNoteH = Math.max(8, noteTopY - noteBottomY);
   let noteSize = Math.min(6, availNoteH * 0.28);
   let noteLines = wrapText(settings.returnNote, fonts.regular, noteSize, rightW);
-  while (noteSize > 3.5 && noteLines.length * (noteSize + 1.5) > availNoteH) {
+  while (noteSize > 3.3 && noteLines.length * (noteSize + 1.4) > availNoteH) {
     noteSize -= 0.3;
     noteLines = wrapText(settings.returnNote, fonts.regular, noteSize, rightW);
   }
@@ -346,7 +361,7 @@ async function drawRatingCardVector(
       font: fonts.regular,
       color: rgb(0, 0, 0),
     });
-    cursorY -= noteSize + 1.5;
+    cursorY -= noteSize + 1.4;
   }
 }
 
@@ -359,7 +374,7 @@ export interface BuildPrintPdfResult {
 interface RenderItem {
   analyzed: AnalyzedPage;
   box: NormalizedBox;
-  isMeeshoLabel: boolean;
+  isLabelSlot: boolean;
 }
 
 export async function buildPrintReadyPdf(params: {
@@ -367,9 +382,8 @@ export async function buildPrintReadyPdf(params: {
   pages: AnalyzedPage[];
   printMode: PrintMode;
   paperSize: PaperSize;
-  autoRotate: boolean;
-  showCutGuides: boolean;
-  ratingCard: RatingCardSettings;
+  layout: LayoutOptions;
+  ratingCards: RatingCardSettingsByPlatform;
   stamp: StampOptions;
   onProgress?: (done: number, total: number, msg: string) => void;
 }): Promise<BuildPrintPdfResult> {
@@ -378,24 +392,17 @@ export async function buildPrintReadyPdf(params: {
     pages,
     printMode,
     paperSize,
-    autoRotate,
-    showCutGuides,
-    ratingCard,
+    layout,
+    ratingCards,
     stamp,
     onProgress,
   } = params;
 
-  const fileBytesMap = new Map<string, Uint8Array>();
-  for (const f of loadedFiles) {
-    fileBytesMap.set(f.id, f.bytes);
-  }
-
   const loadedSrcDocs = new Map<string, PDFDocument>();
-  for (const [id, bytes] of fileBytesMap.entries()) {
-    loadedSrcDocs.set(id, await PDFDocument.load(bytes));
+  for (const f of loadedFiles) {
+    loadedSrcDocs.set(f.id, await PDFDocument.load(f.bytes));
   }
 
-  // Expand pages into RenderItems according to printMode
   const items: RenderItem[] = [];
   for (const p of pages) {
     const activeManual = p.manualBox;
@@ -403,48 +410,47 @@ export async function buildPrintReadyPdf(params: {
       items.push({
         analyzed: p,
         box: activeManual ?? p.trimmedBox,
-        isMeeshoLabel: p.marketplace === "meesho" && p.pageRole !== "invoice",
+        isLabelSlot: p.pageRole !== "invoice",
       });
     } else if (printMode === "label_only") {
       if (p.pageRole === "invoice") continue;
       items.push({
         analyzed: p,
         box: activeManual ?? p.labelBox,
-        isMeeshoLabel: p.marketplace === "meesho",
+        isLabelSlot: true,
       });
     } else if (printMode === "invoice_only") {
       if (p.pageRole === "invoice") {
         items.push({
           analyzed: p,
           box: activeManual ?? p.trimmedBox,
-          isMeeshoLabel: false,
+          isLabelSlot: false,
         });
       } else if (p.invoiceBox) {
         items.push({
           analyzed: p,
           box: p.invoiceBox,
-          isMeeshoLabel: false,
+          isLabelSlot: false,
         });
       }
     } else {
-      // label_invoice
       if (p.pageRole === "invoice") {
         items.push({
           analyzed: p,
           box: activeManual ?? p.trimmedBox,
-          isMeeshoLabel: false,
+          isLabelSlot: false,
         });
       } else {
         items.push({
           analyzed: p,
           box: activeManual ?? p.labelBox,
-          isMeeshoLabel: p.marketplace === "meesho",
+          isLabelSlot: true,
         });
         if (p.invoiceBox) {
           items.push({
             analyzed: p,
             box: p.invoiceBox,
-            isMeeshoLabel: false,
+            isLabelSlot: false,
           });
         }
       }
@@ -458,53 +464,41 @@ export async function buildPrintReadyPdf(params: {
     boldOblique: await outDoc.embedFont(StandardFonts.HelveticaBoldOblique),
   };
 
-  const paper = getPaperConfig(paperSize);
-  const perPage = paper.cols * paper.rows;
-  const pageMargin = paper.isThermal ? 6 : 12;
-  const cellPad = paper.isThermal ? 2 : 6;
-  const cellW = (paper.width - pageMargin * 2) / paper.cols;
-  const cellH = (paper.height - pageMargin * 2) / paper.rows;
+  const effectivePaper: PaperSize =
+    layout.smartFit && paperSize.startsWith("a4_") ? "a4_smart" : paperSize;
+  const paper = getPaperDimensions(
+    effectivePaper,
+    items[0]?.analyzed.width ?? A4_WIDTH,
+    items[0]?.analyzed.height ?? A4_HEIGHT
+  );
+
+  const pageMargin = layout.removeMargins
+    ? 0
+    : paper.isThermal
+      ? 4
+      : 10;
+  const cellPad = layout.removeMargins ? 0 : paper.isThermal ? 2 : 5;
+
+  const a4Config = paper.isA4
+    ? getA4Slots(effectivePaper, pageMargin, cellPad)
+    : null;
+  const perPage = a4Config ? a4Config.slots.length : 1;
   const todayStr = getTodayString();
+  const hasStampText =
+    stamp.showSkuSizeQty ||
+    stamp.showDate ||
+    stamp.customText.trim().length > 0;
 
   let currentOutPage: PDFPage | null = null;
 
   for (let i = 0; i < items.length; i++) {
-    const slotIdx = i % perPage;
-    if (slotIdx === 0) {
-      currentOutPage = outDoc.addPage([paper.width, paper.height]);
-      // Draw cut guides on A4 multi-up
-      if (!paper.isThermal && showCutGuides && perPage > 1) {
-        for (let c = 1; c < paper.cols; c++) {
-          const gx = pageMargin + c * cellW;
-          currentOutPage.drawLine({
-            start: { x: gx, y: pageMargin },
-            end: { x: gx, y: paper.height - pageMargin },
-            thickness: 0.5,
-            dashArray: [3, 3],
-            color: rgb(0.65, 0.65, 0.65),
-          });
-        }
-        for (let r = 1; r < paper.rows; r++) {
-          const gy = pageMargin + r * cellH;
-          currentOutPage.drawLine({
-            start: { x: pageMargin, y: gy },
-            end: { x: paper.width - pageMargin, y: gy },
-            thickness: 0.5,
-            dashArray: [3, 3],
-            color: rgb(0.65, 0.65, 0.65),
-          });
-        }
-      }
-    }
-
     const item = items[i];
     const srcDoc = loadedSrcDocs.get(item.analyzed.fileId);
-    if (!srcDoc || !currentOutPage) continue;
+    if (!srcDoc) continue;
 
     const srcPage = srcDoc.getPage(item.analyzed.pageIndex);
     const media = srcPage.getMediaBox();
 
-    // Convert normalized top-left box to PDF bottom-left coordinates
     const cropLeft = media.x + item.box.x * media.width;
     const cropRight = media.x + (item.box.x + item.box.width) * media.width;
     const cropTop = media.y + (1 - item.box.y) * media.height;
@@ -518,29 +512,117 @@ export async function buildPrintReadyPdf(params: {
       top: cropTop,
     });
 
-    const col = slotIdx % paper.cols;
-    const row = Math.floor(slotIdx / paper.cols);
-    const slotX = pageMargin + col * cellW + cellPad;
-    const slotY =
-      paper.height - pageMargin - (row + 1) * cellH + cellPad;
-    const availW = cellW - cellPad * 2;
-    let availH = cellH - cellPad * 2;
+    const slotIdx = i % perPage;
+    if (slotIdx === 0) {
+      const pageW =
+        effectivePaper === "original"
+          ? embedded.width + pageMargin * 2
+          : paper.width;
+      const pageH =
+        effectivePaper === "original"
+          ? embedded.height + pageMargin * 2
+          : paper.height;
+      currentOutPage = outDoc.addPage([pageW, pageH]);
 
-    // Reserve safe strip for optional SKU/Qty/Date stamp
-    const stampH = stamp.enabled ? 11 : 0;
+      if (paper.isA4 && layout.cutGuides && a4Config && perPage > 1) {
+        if (effectivePaper === "a4_smart") {
+          const usableW = A4_WIDTH - pageMargin * 2;
+          const usableH = A4_HEIGHT - pageMargin * 2;
+          const gx = pageMargin + usableW / 2;
+          currentOutPage.drawLine({
+            start: { x: gx, y: pageMargin },
+            end: { x: gx, y: A4_HEIGHT - pageMargin },
+            thickness: 0.5,
+            dashArray: [3, 3],
+            color: rgb(0.65, 0.65, 0.65),
+          });
+          for (const yFrac of [0.34, 0.67]) {
+            const gy = pageMargin + usableH * yFrac;
+            currentOutPage.drawLine({
+              start: { x: pageMargin, y: gy },
+              end: { x: A4_WIDTH - pageMargin, y: gy },
+              thickness: 0.5,
+              dashArray: [3, 3],
+              color: rgb(0.65, 0.65, 0.65),
+            });
+          }
+        } else {
+          const cellW = (A4_WIDTH - pageMargin * 2) / a4Config.cols;
+          const cellH = (A4_HEIGHT - pageMargin * 2) / a4Config.rows;
+          for (let c = 1; c < a4Config.cols; c++) {
+            const gx = pageMargin + c * cellW;
+            currentOutPage.drawLine({
+              start: { x: gx, y: pageMargin },
+              end: { x: gx, y: A4_HEIGHT - pageMargin },
+              thickness: 0.5,
+              dashArray: [3, 3],
+              color: rgb(0.65, 0.65, 0.65),
+            });
+          }
+          for (let r = 1; r < a4Config.rows; r++) {
+            const gy = pageMargin + r * cellH;
+            currentOutPage.drawLine({
+              start: { x: pageMargin, y: gy },
+              end: { x: A4_WIDTH - pageMargin, y: gy },
+              thickness: 0.5,
+              dashArray: [3, 3],
+              color: rgb(0.65, 0.65, 0.65),
+            });
+          }
+        }
+      }
+    }
+
+    if (!currentOutPage) continue;
+
+    const slot: SlotRect = a4Config
+      ? a4Config.slots[slotIdx]
+      : {
+          x: pageMargin + cellPad,
+          y: pageMargin + cellPad,
+          w: currentOutPage.getWidth() - (pageMargin + cellPad) * 2,
+          h: currentOutPage.getHeight() - (pageMargin + cellPad) * 2,
+        };
+
+    let availH = slot.h;
+    const slotX = slot.x;
+    const slotY = slot.y;
+    const availW = slot.w;
+
+    // Highlight multi-qty orders with crisp border + badge
+    if (stamp.highlightMultiQty && item.analyzed.quantity > 1 && item.isLabelSlot) {
+      currentOutPage.drawRectangle({
+        x: slotX,
+        y: slotY,
+        width: availW,
+        height: availH,
+        borderColor: rgb(0, 0, 0),
+        borderWidth: 1.5,
+      });
+    }
+
+    // Reserve safe strip for SKU, size, qty, date, custom text
+    const stampH = hasStampText && item.isLabelSlot ? 11 : 0;
     if (stampH > 0) {
       const parts: string[] = [];
-      if (stamp.showSku) parts.push(`SKU: ${item.analyzed.sku || "N/A"}`);
-      if (stamp.showQty) parts.push(`Qty: ${item.analyzed.quantity}`);
+      if (stamp.showSkuSizeQty) {
+        const sizePart = item.analyzed.sizeText
+          ? ` (${item.analyzed.sizeText})`
+          : "";
+        parts.push(
+          `SKU: ${item.analyzed.sku || "N/A"}${sizePart} | Qty: ${item.analyzed.quantity}`
+        );
+      }
       if (stamp.showDate) parts.push(todayStr);
-      const stampText = parts.join("  |  ");
+      if (stamp.customText.trim()) parts.push(stamp.customText.trim());
+      const stampText = parts.join("  •  ");
       if (stampText) {
         currentOutPage.drawText(stampText, {
-          x: slotX + 2,
-          y: slotY + 2,
-          size: 7.5,
+          x: slotX + 3,
+          y: slotY + 2.5,
+          size: 7,
           font: fonts.bold,
-          color: rgb(0.1, 0.1, 0.1),
+          color: rgb(0.05, 0.05, 0.05),
         });
       }
       availH -= stampH;
@@ -548,41 +630,50 @@ export async function buildPrintReadyPdf(params: {
 
     const labelStartY = slotY + stampH;
 
-    // Reserve space for Meesho Rating / Thank You Card below label
+    // Platform-specific Rating / Thank You Card (72% label / 28% card on 4x6)
+    const platformKey =
+      item.analyzed.marketplace !== "unknown"
+        ? item.analyzed.marketplace
+        : null;
+    const platformCard = platformKey ? ratingCards[platformKey] : null;
     let cardH = 0;
-    if (ratingCard.enabled && item.isMeeshoLabel) {
-      cardH = Math.min(Math.max(58, availH * 0.25), 92);
+
+    if (platformCard?.enabled && item.isLabelSlot) {
+      cardH = Math.min(Math.max(54, availH * 0.28), 115);
       await drawRatingCardVector(
         outDoc,
         currentOutPage,
         fonts,
-        ratingCard,
-        slotX,
-        labelStartY,
-        availW,
-        cardH
+        platformCard,
+        layout.enlargeQr,
+        slotX + 1,
+        labelStartY + 1,
+        availW - 2,
+        cardH - 2
       );
-      availH -= cardH + 4;
+      availH -= cardH + 2;
     }
 
-    const labelAreaY = labelStartY + (cardH > 0 ? cardH + 4 : 0);
+    const labelAreaY = labelStartY + (cardH > 0 ? cardH + 2 : 0);
     const embW = embedded.width;
     const embH = embedded.height;
 
     const normalScale = Math.min(availW / embW, availH / embH);
-    const rotatedScale = autoRotate
-      ? Math.min(availW / embH, availH / embW)
-      : 0;
-    const shouldRotate = autoRotate && rotatedScale > normalScale * 1.15;
+    const rotatedScale =
+      layout.autoRotate || slot.preferRotate
+        ? Math.min(availW / embH, availH / embW)
+        : 0;
+    const shouldRotate =
+      Boolean(slot.preferRotate) ||
+      (layout.autoRotate && rotatedScale > normalScale * 1.15);
 
     if (shouldRotate) {
-      const drawW = embW * rotatedScale;
-      const drawH = embH * rotatedScale;
-      const cx = slotX + (availW - drawH) / 2 + drawH;
-      const cy = labelAreaY + (availH - drawW) / 2;
+      const scale = rotatedScale || normalScale;
+      const drawW = embW * scale;
+      const drawH = embH * scale;
       currentOutPage.drawPage(embedded, {
-        x: cx,
-        y: cy,
+        x: slotX + (availW - drawH) / 2 + drawH,
+        y: labelAreaY + (availH - drawW) / 2,
         width: drawW,
         height: drawH,
         rotate: degrees(90),
@@ -602,7 +693,7 @@ export async function buildPrintReadyPdf(params: {
       onProgress(
         i + 1,
         items.length,
-        `Building PDF (${i + 1}/${items.length})...`
+        `Building print-ready PDF (${i + 1}/${items.length})...`
       );
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
@@ -612,6 +703,6 @@ export async function buildPrintReadyPdf(params: {
   return {
     bytes,
     outputPageCount: outDoc.getPageCount(),
-    filename: `crop-print_${paperSize}_${todayStr}.pdf`,
+    filename: `zorveia-labels_${effectivePaper}_${todayStr}.pdf`,
   };
 }

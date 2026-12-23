@@ -94,21 +94,21 @@ export function ManualCropPreview({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-slate-600">
+        <p className="text-xs text-slate-300">
           Drag a box over the label area below to adjust crop manually.
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => onApplySingle(draftBox)}
-            className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+            className="rounded-lg bg-[#b6f542] px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-[#c5f866]"
           >
             Apply to This Page
           </button>
           <button
             type="button"
             onClick={() => onApplyAll(draftBox)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="rounded-lg border border-slate-700 bg-[#1a202c] px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-700"
           >
             Apply to All Pages
           </button>
@@ -116,7 +116,7 @@ export function ManualCropPreview({
             <button
               type="button"
               onClick={onResetAuto}
-              className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+              className="rounded-lg border border-amber-500/40 bg-amber-950/40 px-3 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-950"
             >
               Reset Auto-Crop
             </button>
@@ -124,13 +124,13 @@ export function ManualCropPreview({
         </div>
       </div>
 
-      <div className="flex justify-center rounded-xl border border-slate-200 bg-slate-100 p-3">
+      <div className="flex justify-center rounded-xl border border-slate-800 bg-[#0b0e14] p-3">
         {loadingPreview ? (
-          <div className="py-20 text-xs text-slate-500">
+          <div className="py-20 text-xs text-slate-400">
             Rendering page preview...
           </div>
         ) : !imageUrl ? (
-          <div className="py-20 text-xs text-red-600">
+          <div className="py-20 text-xs text-red-400">
             Could not render preview for this page.
           </div>
         ) : (
@@ -139,16 +139,15 @@ export function ManualCropPreview({
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
-            className="relative inline-block max-h-[520px] cursor-crosshair touch-none select-none overflow-hidden rounded border border-slate-300 bg-white shadow-sm"
+            className="relative inline-block max-h-[500px] cursor-crosshair touch-none select-none overflow-hidden rounded border border-slate-700 bg-white"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={imageUrl}
               alt={`Page ${page.globalIndex + 1}`}
               draggable={false}
-              className="block max-h-[520px] w-auto"
+              className="block max-h-[500px] w-auto"
             />
-            {/* Crop Overlay Box */}
             <div
               style={{
                 left: `${draftBox.x * 100}%`,
@@ -156,7 +155,7 @@ export function ManualCropPreview({
                 width: `${draftBox.width * 100}%`,
                 height: `${draftBox.height * 100}%`,
               }}
-              className="pointer-events-none absolute border-2 border-emerald-600 bg-emerald-500/15 shadow-[0_0_0_9999px_rgba(15,23,42,0.35)]"
+              className="pointer-events-none absolute border-2 border-[#b6f542] bg-[#b6f542]/15 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]"
             />
           </div>
         )}

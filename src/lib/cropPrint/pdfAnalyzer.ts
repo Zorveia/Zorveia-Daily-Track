@@ -3,6 +3,7 @@ import type {
   LoadedPdfFile,
   Marketplace,
   NormalizedBox,
+  PlatformTab,
   SortOrder,
 } from "@/lib/cropPrint/types";
 import type { Product } from "@/types/purchase";
@@ -79,6 +80,7 @@ function detectPaymentType(fullText: string): "COD" | "PREPAID" | "UNKNOWN" {
 
 function extractSkuAndQty(fullText: string): {
   sku: string;
+  sizeText: string;
   quantity: number;
   orderId: string;
 } {
@@ -88,6 +90,14 @@ function extractSkuAndQty(fullText: string): {
     fullText.match(/\bSKU\b\s+([A-Za-z0-9._\-\/]{2,})/i);
   if (skuMatch?.[1]) {
     sku = skuMatch[1].trim();
+  }
+
+  let sizeText = "";
+  const sizeMatch = fullText.match(
+    /\bSize\s*[:\-]?\s*(Free\s*Size|[A-Za-z0-9\-]{1,10})\b/i
+  );
+  if (sizeMatch?.[1]) {
+    sizeText = sizeMatch[1].trim();
   }
 
   let quantity = 1;
@@ -109,7 +119,7 @@ function extractSkuAndQty(fullText: string): {
     orderId = orderMatch[1].trim();
   }
 
-  return { sku, quantity, orderId };
+  return { sku, sizeText, quantity, orderId };
 }
 
 export function matchSkuToProducts(
@@ -278,7 +288,13 @@ function computeContentRegions(
 export async function analyzeUploadedPdfs(
   files: File[],
   products: Product[],
-  onProgress: (done: number, total: number, message: string) => void
+  preferredPlatform: PlatformTab,
+  onProgress: (
+    done: number,
+    total: number,
+    stepIndex: 0 | 1 | 2 | 3,
+    message: string
+  ) => void
 ): Promise<{ loadedFiles: LoadedPdfFile[]; pages: AnalyzedPage[] }> {
   const pdfjs = await getPdfJs();
   const loadedFiles: LoadedPdfFile[] = [];
@@ -343,10 +359,13 @@ export async function analyzeUploadedPdfs(
       if (runs.length > 0) textPageCount++;
 
       const fullText = textParts.join(" ");
-      const marketplace = detectMarketplace(fullText);
+      const marketplace =
+        preferredPlatform === "auto"
+          ? detectMarketplace(fullText)
+          : preferredPlatform;
       const courier = detectCourier(fullText);
       const paymentType = detectPaymentType(fullText);
-      const { sku, quantity, orderId } = extractSkuAndQty(fullText);
+      const { sku, sizeText, quantity, orderId } = extractSkuAndQty(fullText);
       const { matchedProductName, isSkuMatched } = matchSkuToProducts(
         sku,
         products
@@ -372,6 +391,7 @@ export async function analyzeUploadedPdfs(
         marketplace,
         pageRole: regions.pageRole,
         sku,
+        sizeText,
         matchedProductName,
         isSkuMatched,
         quantity,
@@ -386,11 +406,15 @@ export async function analyzeUploadedPdfs(
       });
 
       donePages++;
-      if (donePages % 10 === 0 || donePages === totalPages) {
+      if (donePages % 8 === 0 || donePages === totalPages) {
+        const ratio = donePages / Math.max(1, totalPages);
+        const stepIndex: 0 | 1 | 2 | 3 =
+          ratio < 0.35 ? 0 : ratio < 0.7 ? 1 : 2;
         onProgress(
           donePages,
           totalPages,
-          `Analyzing page ${donePages} of ${totalPages}...`
+          stepIndex,
+          `page ${donePages} of ${totalPages}`
         );
         // Yield to keep UI responsive for 500+ page batches
         await new Promise((resolve) => setTimeout(resolve, 0));
@@ -427,6 +451,32 @@ export async function renderPageToDataUrl(
 
   await page.render({ canvasContext: ctx, viewport, canvas }).promise;
   return canvas.toDataURL("image/png");
+}
+
+export async function renderOutputThumbnails(
+  pdfBytes: Uint8Array,
+  maxThumbnails = 40
+): Promise<{ pageNumber: number; dataUrl: string }[]> {
+  const pdfjs = await getPdfJs();
+  const doc = await pdfjs.getDocument({ data: pdfBytes.slice() }).promise;
+  const count = Math.min(doc.numPages, maxThumbnails);
+  const thumbs: { pageNumber: number; dataUrl: string }[] = [];
+
+  for (let i = 0; i < count; i++) {
+    const page = await doc.getPage(i + 1);
+    const viewport = page.getViewport({ scale: 0.75 });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.floor(viewport.width);
+    canvas.height = Math.floor(viewport.height);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) continue;
+    await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+    thumbs.push({ pageNumber: i + 1, dataUrl: canvas.toDataURL("image/png") });
+    if ((i + 1) % 8 === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  }
+  return thumbs;
 }
 
 export function sortAnalyzedPages(
