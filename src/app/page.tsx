@@ -2,11 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AddPurchaseForm } from "@/components/AddPurchaseForm";
-import { DashboardHeader } from "@/components/DashboardHeader";
+import {
+  DashboardHeader,
+  type AppSection,
+} from "@/components/DashboardHeader";
 import { DateFilterBar } from "@/components/DateFilterBar";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { EditPurchaseModal } from "@/components/EditPurchaseModal";
 import { GoogleDriveSettings } from "@/components/GoogleDriveSettings";
+import { LabelCropTool } from "@/components/LabelCropTool";
 import { ProductsManager } from "@/components/ProductsManager";
 import { PurchaseTable } from "@/components/PurchaseTable";
 import { SuppliersManager } from "@/components/SuppliersManager";
@@ -35,6 +39,7 @@ function isMissingTableError(message: string): boolean {
 }
 
 export default function HomePage() {
+  const [activeSection, setActiveSection] = useState<AppSection>("daily-track");
   const [activeTab, setActiveTab] = useState<ActiveTab>("purchases");
   const [dateFilter, setDateFilter] = useState<DateFilterState>({
     preset: "today",
@@ -537,13 +542,19 @@ export default function HomePage() {
         totalEntries={totalEntries}
         dateFilter={dateFilter}
         loading={loading}
+        activeSection={activeSection}
+        onSectionChange={setActiveSection}
       />
 
-      {/* Navigation Tabs */}
-      <nav
-        aria-label="Dashboard sections"
-        className="flex flex-wrap gap-2 border-b border-slate-200 pb-3"
-      >
+      {activeSection === "label-crop" ? (
+        <LabelCropTool />
+      ) : (
+        <>
+          {/* Navigation Tabs */}
+          <nav
+            aria-label="Dashboard sections"
+            className="flex flex-wrap gap-2 border-b border-slate-200 pb-3"
+          >
         {tabs.map((tab) => {
           const isActive = activeTab === tab.key;
           return (
@@ -730,6 +741,8 @@ export default function HomePage() {
           loadingStatus={driveStatusLoading}
           onRefreshStatus={fetchDriveStatus}
         />
+      )}
+        </>
       )}
 
       {editingPurchase && (
