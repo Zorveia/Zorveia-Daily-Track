@@ -127,12 +127,12 @@ function drawFiveStarsVector(
     for (let i = 0; i < 10; i++) {
       const angle = Math.PI / 2 + (i * Math.PI) / 5;
       const r = i % 2 === 0 ? radius : innerRadius;
-      const px = cx + Math.cos(angle) * r;
-      const py = cy + Math.sin(angle) * r;
+      const px = Math.cos(angle) * r;
+      const py = -Math.sin(angle) * r;
       pts.push(`${i === 0 ? "M" : "L"} ${px.toFixed(2)} ${py.toFixed(2)}`);
     }
     pts.push("Z");
-    page.drawSvgPath(pts.join(" "), { x: 0, y: 0, color: rgb(1, 1, 1) });
+    page.drawSvgPath(pts.join(" "), { x: cx, y: cy, color: rgb(1, 1, 1) });
   }
 }
 
