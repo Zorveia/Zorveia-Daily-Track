@@ -384,6 +384,10 @@ export async function buildPrintReadyPdf(params: {
   paperSize: PaperSize;
   layout: LayoutOptions;
   ratingCards: RatingCardSettingsByPlatform;
+  fallbackRatingPlatform?: Exclude<
+    keyof RatingCardSettingsByPlatform,
+    never
+  >;
   stamp: StampOptions;
   onProgress?: (done: number, total: number, msg: string) => void;
 }): Promise<BuildPrintPdfResult> {
@@ -394,6 +398,7 @@ export async function buildPrintReadyPdf(params: {
     paperSize,
     layout,
     ratingCards,
+    fallbackRatingPlatform = "meesho",
     stamp,
     onProgress,
   } = params;
@@ -634,8 +639,8 @@ export async function buildPrintReadyPdf(params: {
     const platformKey =
       item.analyzed.marketplace !== "unknown"
         ? item.analyzed.marketplace
-        : null;
-    const platformCard = platformKey ? ratingCards[platformKey] : null;
+        : fallbackRatingPlatform;
+    const platformCard = ratingCards[platformKey];
     let cardH = 0;
 
     if (platformCard?.enabled && item.isLabelSlot) {

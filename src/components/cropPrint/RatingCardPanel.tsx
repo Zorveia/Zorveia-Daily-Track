@@ -78,7 +78,7 @@ export function RatingCardPanel({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
           Rating / Thank You Card
         </span>
       </div>
@@ -95,13 +95,13 @@ export function RatingCardPanel({
               onClick={() => onPlatformChange(p.key)}
               className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
                 isSel
-                  ? "bg-slate-700 text-white"
-                  : "bg-[#1a1f2b] text-slate-400 hover:text-slate-200"
+                  ? "bg-slate-900 text-white"
+                  : "border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
               }`}
             >
               <span>{p.label}</span>
               {isOn && (
-                <span className="h-1.5 w-1.5 rounded-full bg-[#b6f542]" />
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
               )}
             </button>
           );
@@ -116,26 +116,26 @@ export function RatingCardPanel({
           aria-checked={current.enabled}
           onClick={() => updateCurrent({ enabled: !current.enabled })}
           className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition ${
-            current.enabled ? "bg-[#b6f542]" : "bg-slate-700"
+            current.enabled ? "bg-emerald-600" : "bg-slate-300"
           }`}
         >
           <span
-            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
+            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition ${
               current.enabled ? "translate-x-4.5" : "translate-x-1"
             }`}
           />
         </button>
-        <span className="text-xs font-semibold text-slate-200">
+        <span className="text-xs font-semibold text-slate-800">
           Rating card generator ({platformTitle})
         </span>
       </label>
 
       {current.enabled && (
-        <div className="space-y-3 rounded-xl border border-slate-800 bg-[#0f131b] p-3">
+        <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
           <div>
             <label
               htmlFor="rc-link"
-              className="mb-1 block text-[11px] font-medium text-slate-400"
+              className="mb-1 block text-[11px] font-medium text-slate-600"
             >
               {platformTitle} review / store link
             </label>
@@ -144,14 +144,14 @@ export function RatingCardPanel({
               type="url"
               value={current.link}
               onChange={(e) => updateCurrent({ link: e.target.value })}
-              className="w-full rounded-lg border border-slate-700 bg-[#141923] px-3 py-1.5 text-xs text-white focus:border-[#b6f542] focus:outline-none"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
             />
           </div>
 
           <div>
             <label
               htmlFor="rc-heading"
-              className="mb-1 block text-[11px] font-medium text-slate-400"
+              className="mb-1 block text-[11px] font-medium text-slate-600"
             >
               Text 1 (Heading)
             </label>
@@ -160,14 +160,14 @@ export function RatingCardPanel({
               type="text"
               value={current.heading}
               onChange={(e) => updateCurrent({ heading: e.target.value })}
-              className="w-full rounded-lg border border-slate-700 bg-[#141923] px-3 py-1.5 text-xs font-semibold text-white focus:border-[#b6f542] focus:outline-none"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 focus:border-slate-900 focus:outline-none"
             />
           </div>
 
           <div>
             <label
               htmlFor="rc-subheading"
-              className="mb-1 block text-[11px] font-medium text-slate-400"
+              className="mb-1 block text-[11px] font-medium text-slate-600"
             >
               Text 2 (Subheading)
             </label>
@@ -176,14 +176,14 @@ export function RatingCardPanel({
               type="text"
               value={current.subheading}
               onChange={(e) => updateCurrent({ subheading: e.target.value })}
-              className="w-full rounded-lg border border-slate-700 bg-[#141923] px-3 py-1.5 text-xs font-semibold text-white focus:border-[#b6f542] focus:outline-none"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 focus:border-slate-900 focus:outline-none"
             />
           </div>
 
           <div>
             <label
               htmlFor="rc-note"
-              className="mb-1 block text-[11px] font-medium text-slate-400"
+              className="mb-1 block text-[11px] font-medium text-slate-600"
             >
               Text 3 (Return &amp; support note)
             </label>
@@ -192,12 +192,12 @@ export function RatingCardPanel({
               rows={3}
               value={current.returnNote}
               onChange={(e) => updateCurrent({ returnNote: e.target.value })}
-              className="w-full rounded-lg border border-slate-700 bg-[#141923] px-3 py-1.5 text-xs text-white focus:border-[#b6f542] focus:outline-none"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
             />
           </div>
 
-          <div className="flex items-center gap-3 border-t border-slate-800 pt-2.5">
-            <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-white p-1">
+          <div className="flex items-center gap-3 border-t border-slate-200 pt-2.5">
+            <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-white p-1">
               {activeQr ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -219,7 +219,7 @@ export function RatingCardPanel({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#141923] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-500"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
               >
                 Upload custom QR
               </button>
@@ -227,7 +227,7 @@ export function RatingCardPanel({
                 <button
                   type="button"
                   onClick={() => updateCurrent({ customQrDataUrl: null })}
-                  className="rounded-lg border border-red-900/60 bg-red-950/40 px-2.5 py-1.5 text-xs font-medium text-red-300 hover:bg-red-950"
+                  className="rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50"
                 >
                   Remove
                 </button>

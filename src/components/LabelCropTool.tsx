@@ -27,7 +27,6 @@ import {
   type LayoutOptions,
   type LoadedPdfFile,
   type Marketplace,
-  type NormalizedBox,
   type PaperSize,
   type PlatformTab,
   type PrintMode,
@@ -51,7 +50,7 @@ const PLATFORM_TABS: {
   { key: "auto", label: "Auto-detect" },
   { key: "meesho", label: "Meesho", dotColor: "bg-pink-500" },
   { key: "flipkart", label: "Flipkart", dotColor: "bg-blue-500" },
-  { key: "amazon", label: "Amazon", dotColor: "bg-amber-400" },
+  { key: "amazon", label: "Amazon", dotColor: "bg-amber-500" },
   { key: "snapdeal", label: "Snapdeal", dotColor: "bg-rose-500" },
 ];
 
@@ -102,16 +101,16 @@ function ToggleRow({
         aria-checked={checked}
         onClick={() => onChange(!checked)}
         className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition ${
-          checked ? "bg-[#b6f542]" : "bg-slate-700"
+          checked ? "bg-emerald-600" : "bg-slate-300"
         }`}
       >
         <span
-          className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
+          className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition ${
             checked ? "translate-x-4.5" : "translate-x-1"
           }`}
         />
       </button>
-      <span className="text-xs font-medium text-slate-200">{label}</span>
+      <span className="text-xs font-medium text-slate-700">{label}</span>
     </label>
   );
 }
@@ -269,6 +268,7 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
       paper: PaperSize,
       lay: LayoutOptions,
       cards: RatingCardSettingsByPlatform,
+      fallbackPlatform: Exclude<Marketplace, "unknown">,
       st: StampOptions
     ) => {
       if (pagesToUse.length === 0) return;
@@ -281,6 +281,7 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
           paperSize: paper,
           layout: lay,
           ratingCards: cards,
+          fallbackRatingPlatform: fallbackPlatform,
           stamp: st,
         });
         setOutputPdfBytes(res.bytes);
@@ -309,6 +310,7 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
         paperSize,
         layout,
         ratingCards,
+        ratingPlatform,
         stamp
       );
     }, 150);
@@ -321,6 +323,7 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
     paperSize,
     layout,
     ratingCards,
+    ratingPlatform,
     stamp,
     rebuildOutputPdf,
   ]);
@@ -360,6 +363,14 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
       });
 
       const initialSorted = sortAnalyzedPages(analyzed.pages, sortOrder);
+      const detectedFirst = initialSorted.find(
+        (p) => p.marketplace !== "unknown"
+      )?.marketplace;
+      const activeFallback =
+        detectedFirst && detectedFirst !== "unknown"
+          ? detectedFirst
+          : ratingPlatform;
+
       const built = await buildPrintReadyPdf({
         loadedFiles: analyzed.loadedFiles,
         pages: initialSorted,
@@ -367,6 +378,7 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
         paperSize,
         layout,
         ratingCards,
+        fallbackRatingPlatform: activeFallback,
         stamp,
       });
 
@@ -379,9 +391,6 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
       setOutputFilename(built.filename);
       setThumbnails(thumbs);
 
-      const detectedFirst = initialSorted.find(
-        (p) => p.marketplace !== "unknown"
-      )?.marketplace;
       if (detectedFirst && detectedFirst !== "unknown") {
         setRatingPlatform(detectedFirst);
       }
@@ -464,7 +473,12 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
       paperSize: "a4_1",
       layout: { ...layout, smartFit: false },
       ratingCards,
-      stamp: { ...stamp, showSkuSizeQty: false, showDate: false, customText: "" },
+      stamp: {
+        ...stamp,
+        showSkuSizeQty: false,
+        showDate: false,
+        customText: "",
+      },
     });
     const blob = new Blob([new Uint8Array(res.bytes)], {
       type: "application/pdf",
@@ -472,7 +486,7 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `zorveia-invoices-a4.pdf`;
+    a.download = "zorveia-invoices-a4.pdf";
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -489,10 +503,10 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
     PAPER_OPTIONS.find((p) => p.key === paperSize)?.title ?? paperSize;
 
   return (
-    <div className="rounded-2xl bg-[#0c0f14] p-4 text-slate-100 shadow-lg sm:p-6">
+    <div className="space-y-6">
       {/* Top Platform Bar + On-Device Badge */}
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-800 bg-[#131720] p-1">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-xs">
           {PLATFORM_TABS.map((tab) => {
             const active = platformTab === tab.key;
             return (
@@ -502,14 +516,16 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
                 onClick={() => setPlatformTab(tab.key)}
                 className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   active
-                    ? "bg-[#1e2433] text-white shadow-xs"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? "bg-slate-900 text-white shadow-xs"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                 }`}
               >
                 {tab.dotColor ? (
                   <span className={`h-2 w-2 rounded-full ${tab.dotColor}`} />
                 ) : (
-                  <span className="text-[#b6f542]">✦</span>
+                  <span className={active ? "text-emerald-400" : "text-emerald-600"}>
+                    ✦
+                  </span>
                 )}
                 <span>{tab.label}</span>
               </button>
@@ -517,7 +533,7 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
           })}
         </div>
 
-        <div className="inline-flex self-start items-center gap-1.5 rounded-full border border-[#3a4f23] bg-[#182112] px-3 py-1 text-xs font-semibold text-[#b6f542] sm:self-auto">
+        <div className="inline-flex self-start items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 sm:self-auto">
           <svg
             className="h-3.5 w-3.5"
             fill="none"
@@ -539,7 +555,7 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
       {error && (
         <div
           role="alert"
-          className="mb-5 rounded-xl border border-red-800/70 bg-red-950/60 px-4 py-3 text-xs font-medium text-red-200"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700"
         >
           {error}
         </div>
@@ -554,10 +570,10 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={handleDrop}
-          className={`flex min-h-[300px] cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition ${
+          className={`flex min-h-[300px] cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed bg-white p-8 text-center shadow-xs transition ${
             dragging
-              ? "border-[#b6f542] bg-[#172013] shadow-[0_0_50px_-10px_rgba(182,245,66,0.4)]"
-              : "border-[#a3e635]/60 bg-gradient-to-b from-[#131720] to-[#0f131a] shadow-[0_0_40px_-18px_rgba(163,230,53,0.35)] hover:border-[#b6f542]"
+              ? "border-emerald-600 bg-emerald-50/40"
+              : "border-slate-300 hover:border-slate-400 hover:bg-slate-50/60"
           }`}
         >
           <input
@@ -568,7 +584,7 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
             className="hidden"
           />
 
-          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-slate-700 bg-[#181e29] text-[#b6f542]">
+          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700">
             <svg
               className="h-6 w-6"
               fill="none"
@@ -585,12 +601,12 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
             </svg>
           </div>
 
-          <h2 className="text-xl font-bold text-white sm:text-2xl">
+          <h2 className="text-xl font-bold text-slate-900 sm:text-2xl">
             Drop your label PDFs here
           </h2>
-          <p className="mt-2 text-sm text-slate-400">
+          <p className="mt-2 text-sm text-slate-500">
             or{" "}
-            <span className="font-semibold text-white underline decoration-[#b6f542] decoration-2 underline-offset-4">
+            <span className="font-semibold text-slate-900 underline decoration-emerald-600 decoration-2 underline-offset-4">
               browse files
             </span>{" "}
             · select several PDFs to merge them
@@ -600,7 +616,7 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
             {["Meesho", "Flipkart", "Amazon", "Snapdeal"].map((m) => (
               <span
                 key={m}
-                className="rounded-full border border-slate-800 bg-[#161b26] px-3 py-1 text-xs font-medium text-slate-300"
+                className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700"
               >
                 ✓ {m}
               </span>
@@ -611,12 +627,11 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
 
       {/* SCREEN 2: PROCESSING */}
       {screen === "processing" && (
-        <div className="flex flex-col items-center gap-8 rounded-2xl border border-slate-800 bg-[#131720] p-8 sm:flex-row sm:p-10">
-          {/* Animated Label Icon */}
-          <div className="relative flex h-44 w-32 shrink-0 flex-col justify-between overflow-hidden rounded-xl bg-white p-3 shadow-lg">
-            <div className="h-1.5 w-full rounded bg-[#b6f542]" />
+        <div className="flex flex-col items-center gap-8 rounded-2xl border border-slate-200 bg-white p-8 shadow-xs sm:flex-row sm:p-10">
+          <div className="relative flex h-44 w-32 shrink-0 flex-col justify-between overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-3 shadow-xs">
+            <div className="h-1.5 w-full rounded bg-emerald-600" />
             <div className="space-y-1.5">
-              <div className="h-2 w-20 rounded bg-slate-200" />
+              <div className="h-2 w-20 rounded bg-slate-300" />
               <div className="flex h-10 items-center justify-between gap-0.5">
                 {[3, 1, 2, 1, 3, 2, 1, 2, 3, 1, 2].map((w, idx) => (
                   <div
@@ -627,14 +642,14 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
                 ))}
               </div>
               <div className="border-t border-dashed border-slate-300 pt-2" />
-              <div className="h-2 w-16 rounded bg-slate-200" />
-              <div className="h-2 w-24 rounded bg-slate-100" />
+              <div className="h-2 w-16 rounded bg-slate-300" />
+              <div className="h-2 w-24 rounded bg-slate-200" />
             </div>
-            <div className="h-1 w-12 rounded bg-slate-200" />
+            <div className="h-1 w-12 rounded bg-slate-300" />
           </div>
 
           <div className="w-full flex-1 space-y-5">
-            <h2 className="text-xl font-bold text-white">
+            <h2 className="text-xl font-bold text-slate-900">
               Smart Detect is reading your PDFs...
             </h2>
 
@@ -645,21 +660,21 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
                 return (
                   <div key={label} className="flex items-center gap-3 text-sm">
                     {isDone ? (
-                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#b6f542] text-xs font-bold text-slate-950">
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white">
                         ✓
                       </span>
                     ) : isCurrent ? (
-                      <span className="h-5 w-5 animate-spin rounded-full border-2 border-slate-600 border-t-white" />
+                      <span className="h-5 w-5 animate-spin rounded-full border-2 border-slate-200 border-t-slate-900" />
                     ) : (
-                      <span className="h-5 w-5 rounded-full border border-slate-700" />
+                      <span className="h-5 w-5 rounded-full border border-slate-300" />
                     )}
                     <span
                       className={
                         isCurrent
-                          ? "font-semibold text-white"
+                          ? "font-semibold text-slate-900"
                           : isDone
-                            ? "text-slate-300"
-                            : "text-slate-500"
+                            ? "text-slate-700"
+                            : "text-slate-400"
                       }
                     >
                       {label}
@@ -670,9 +685,9 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
             </div>
 
             <div className="space-y-1.5">
-              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
                 <div
-                  className="h-full bg-[#b6f542] transition-all"
+                  className="h-full bg-emerald-600 transition-all"
                   style={{
                     width: `${
                       progress.total > 0
@@ -682,7 +697,7 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
                   }}
                 />
               </div>
-              <p className="text-xs text-slate-400 tabular-nums">
+              <p className="text-xs text-slate-500 tabular-nums">
                 {progress.text}
               </p>
             </div>
@@ -696,13 +711,13 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
           {/* Result Header */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-[#b6f542]">
+              <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">
                 — {stats.topMarketplace.toUpperCase()} (
                 {platformTab === "auto" ? "AUTO-DETECTED" : "SELECTED"}) ·{" "}
                 {loadedFiles.length} FILE{loadedFiles.length === 1 ? "" : "S"} ·{" "}
                 {stats.totalPages} PAGES
               </p>
-              <h2 className="mt-1 text-2xl font-bold tracking-tight text-white">
+              <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
                 {stats.labelCount} labels ready · {stats.invoiceCount} invoices
               </h2>
             </div>
@@ -711,22 +726,22 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
               {stats.courierList.map(([courier, count]) => (
                 <span
                   key={courier}
-                  className="rounded-lg border border-slate-800 bg-[#161b26] px-2.5 py-1 text-xs font-semibold text-slate-200 tabular-nums"
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-xs tabular-nums"
                 >
                   {courier} {count}
                 </span>
               ))}
-              <span className="rounded-lg border border-slate-800 bg-[#161b26] px-2.5 py-1 text-xs font-semibold text-slate-200 tabular-nums">
+              <span className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-xs tabular-nums">
                 COD {stats.codCount}
               </span>
-              <span className="rounded-lg border border-slate-800 bg-[#161b26] px-2.5 py-1 text-xs font-semibold text-slate-200 tabular-nums">
+              <span className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-xs tabular-nums">
                 Prepaid {stats.prepaidCount}
               </span>
             </div>
           </div>
 
           {scannedWarnings.length > 0 && (
-            <div className="rounded-xl border border-amber-500/40 bg-amber-950/40 px-4 py-2.5 text-xs text-amber-200">
+            <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
               Scanned/image-only PDF detected (
               {scannedWarnings.map((w) => w.name).join(", ")}). Use{" "}
               <strong>Adjust crop</strong> to manually frame labels if needed.
@@ -734,7 +749,7 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
           )}
 
           {stats.unmatchedSkus.length > 0 && (
-            <div className="rounded-xl border border-amber-500/40 bg-amber-950/40 px-4 py-2.5 text-xs text-amber-200">
+            <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
               <span className="font-semibold">
                 Unmatched SKUs ({stats.unmatchedSkus.length}):
               </span>{" "}
@@ -746,13 +761,13 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* LEFT PANEL: SETTINGS */}
-            <aside className="space-y-5 rounded-2xl border border-slate-800 bg-[#131720] p-4 lg:col-span-4">
+            <aside className="space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs lg:col-span-4">
               {/* PRINT MODE */}
               <div className="space-y-2">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                   Print
                 </p>
-                <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[#0c0f14] p-1 sm:grid-cols-4 lg:grid-cols-2">
+                <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1 sm:grid-cols-4 lg:grid-cols-2">
                   {(
                     [
                       { key: "label_only", label: "Labels" },
@@ -767,8 +782,8 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
                       onClick={() => setPrintMode(m.key)}
                       className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
                         printMode === m.key
-                          ? "bg-[#1e2433] text-white"
-                          : "text-slate-400 hover:text-slate-200"
+                          ? "bg-slate-900 text-white shadow-xs"
+                          : "text-slate-600 hover:text-slate-900"
                       }`}
                     >
                       {m.label}
@@ -779,7 +794,7 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
 
               {/* PAPER SIZE */}
               <div className="space-y-2">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                   Paper
                 </p>
                 <div className="grid grid-cols-2 gap-2">
@@ -792,12 +807,14 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
                         onClick={() => setPaperSize(p.key)}
                         className={`rounded-xl border p-2.5 text-left transition ${
                           active
-                            ? "border-[#b6f542] bg-[#182112]"
-                            : "border-slate-800 bg-[#0f131b] hover:border-slate-700"
+                            ? "border-emerald-600 bg-emerald-50"
+                            : "border-slate-200 bg-slate-50/50 hover:border-slate-300"
                         }`}
                       >
-                        <p className="text-xs font-bold text-white">{p.title}</p>
-                        <p className="mt-0.5 text-[10px] text-slate-400">
+                        <p className="text-xs font-bold text-slate-900">
+                          {p.title}
+                        </p>
+                        <p className="mt-0.5 text-[10px] text-slate-500">
                           {p.subtitle}
                         </p>
                       </button>
@@ -810,7 +827,7 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
               <div className="space-y-2">
                 <label
                   htmlFor="cp-sort"
-                  className="block text-[11px] font-bold uppercase tracking-wider text-slate-400"
+                  className="block text-[11px] font-bold uppercase tracking-wider text-slate-500"
                 >
                   Sort Orders
                 </label>
@@ -818,7 +835,7 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
                   id="cp-sort"
                   value={sortOrder}
                   onChange={(e) => setSortOrder(e.target.value as SortOrder)}
-                  className="w-full rounded-xl border border-slate-700 bg-[#0f131b] px-3 py-2 text-xs font-semibold text-white focus:border-[#b6f542] focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 focus:border-slate-900 focus:outline-none"
                 >
                   <option value="original">Original order</option>
                   <option value="sku">SKU (A → Z)</option>
@@ -829,8 +846,8 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
               </div>
 
               {/* PRINT ON EACH LABEL */}
-              <div className="space-y-2.5 border-t border-slate-800 pt-4">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <div className="space-y-2.5 border-t border-slate-100 pt-4">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                   Print on Each Label
                 </p>
                 <ToggleRow
@@ -859,12 +876,12 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
                   onChange={(e) =>
                     setStamp((s) => ({ ...s, customText: e.target.value }))
                   }
-                  className="w-full rounded-xl border border-slate-700 bg-[#0f131b] px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-[#b6f542] focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
                 />
               </div>
 
               {/* RATING / THANK YOU CARD */}
-              <div className="border-t border-slate-800 pt-4">
+              <div className="border-t border-slate-100 pt-4">
                 <RatingCardPanel
                   activePlatform={ratingPlatform}
                   onPlatformChange={setRatingPlatform}
@@ -874,8 +891,8 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
               </div>
 
               {/* LAYOUT TOGGLES */}
-              <div className="space-y-2.5 border-t border-slate-800 pt-4">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <div className="space-y-2.5 border-t border-slate-100 pt-4">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                   Layout
                 </p>
                 <ToggleRow
@@ -911,10 +928,10 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
             </aside>
 
             {/* RIGHT PANEL: THUMBNAILS & ACTIONS */}
-            <div className="flex flex-col justify-between space-y-4 rounded-2xl border border-slate-800 bg-[#131720] p-4 lg:col-span-8">
+            <div className="flex flex-col justify-between space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs lg:col-span-8">
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs font-medium text-slate-300 tabular-nums">
+                  <p className="text-xs font-medium text-slate-600 tabular-nums">
                     {buildingOutput
                       ? "Updating preview..."
                       : `${outputPageCount} pages · ${activePaperTitle} · ${
@@ -926,7 +943,7 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
                   <button
                     type="button"
                     onClick={() => setShowManualCrop(true)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#1a202c] px-3 py-1.5 text-xs font-semibold text-white hover:border-slate-500"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                   >
                     Adjust crop
                   </button>
@@ -936,15 +953,15 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
                 <div className="grid max-h-[560px] grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3 md:grid-cols-4">
                   {thumbnails.map((thumb) => (
                     <div key={thumb.pageNumber} className="space-y-1 text-center">
-                      <div className="overflow-hidden rounded-lg border border-slate-700 bg-white p-1">
+                      <div className="overflow-hidden rounded-lg border border-slate-200 bg-slate-50 p-1 shadow-xs">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={thumb.dataUrl}
                           alt={`Page ${thumb.pageNumber}`}
-                          className="mx-auto max-h-56 w-auto object-contain"
+                          className="mx-auto max-h-56 w-auto bg-white object-contain"
                         />
                       </div>
-                      <p className="text-[11px] font-medium text-slate-400">
+                      <p className="text-[11px] font-medium text-slate-500">
                         Page {thumb.pageNumber}
                       </p>
                     </div>
@@ -953,9 +970,9 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
               </div>
 
               {/* Action Buttons */}
-              <div className="space-y-3 border-t border-slate-800 pt-4">
+              <div className="space-y-3 border-t border-slate-100 pt-4">
                 {shareMsg && (
-                  <p className="text-xs font-medium text-[#b6f542]">
+                  <p className="text-xs font-medium text-emerald-700">
                     {shareMsg}
                   </p>
                 )}
@@ -965,7 +982,7 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
                     type="button"
                     onClick={handleDownloadPdf}
                     disabled={!outputPdfBytes || buildingOutput}
-                    className="rounded-xl bg-white px-4 py-3 text-sm font-bold text-slate-950 transition hover:bg-slate-200 disabled:opacity-50"
+                    className="rounded-xl bg-slate-900 px-4 py-3 text-sm font-bold text-white transition hover:bg-slate-800 disabled:opacity-50"
                   >
                     Download PDF
                   </button>
@@ -973,7 +990,7 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
                     type="button"
                     onClick={handlePrintPdf}
                     disabled={!outputPdfBytes || buildingOutput}
-                    className="rounded-xl border border-slate-700 bg-[#1a202c] px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:opacity-50"
+                    className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-50"
                   >
                     Print
                   </button>
@@ -981,38 +998,38 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
                     type="button"
                     onClick={handleSharePdf}
                     disabled={!outputPdfBytes || buildingOutput}
-                    className="rounded-xl border border-slate-700 bg-[#1a202c] px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:opacity-50"
+                    className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-50"
                   >
                     Share
                   </button>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-center gap-4 pt-1 text-xs font-medium text-slate-300">
+                <div className="flex flex-wrap items-center justify-center gap-4 pt-1 text-xs font-medium text-slate-600">
                   <button
                     type="button"
                     onClick={handleDownloadInvoicesA4}
-                    className="hover:text-[#b6f542]"
+                    className="hover:text-slate-900 hover:underline"
                   >
                     Invoices (A4)
                   </button>
                   <button
                     type="button"
                     onClick={() => exportPicklistPdf(sortedPages)}
-                    className="hover:text-[#b6f542]"
+                    className="hover:text-slate-900 hover:underline"
                   >
                     Picklist PDF
                   </button>
                   <button
                     type="button"
                     onClick={() => exportCourierManifestCsv(sortedPages)}
-                    className="hover:text-[#b6f542]"
+                    className="hover:text-slate-900 hover:underline"
                   >
                     Courier Manifest
                   </button>
                   <button
                     type="button"
                     onClick={() => exportOrderListCsv(sortedPages)}
-                    className="hover:text-[#b6f542]"
+                    className="hover:text-slate-900 hover:underline"
                   >
                     Orders CSV
                   </button>
@@ -1026,7 +1043,7 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
                       setError(null);
                       setScreen("upload");
                     }}
-                    className="hover:text-[#b6f542]"
+                    className="hover:text-slate-900 hover:underline"
                   >
                     New files
                   </button>
@@ -1042,9 +1059,9 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
         >
-          <div className="w-full max-w-3xl space-y-4 rounded-2xl border border-slate-700 bg-[#131720] p-5 text-white shadow-2xl">
+          <div className="w-full max-w-3xl space-y-4 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <h3 className="text-base font-bold">Adjust Crop</h3>
@@ -1055,11 +1072,11 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
                       setManualPageIdx((i) => Math.max(0, i - 1))
                     }
                     disabled={safeManualIdx === 0}
-                    className="rounded border border-slate-700 px-2 py-1 disabled:opacity-40"
+                    className="rounded border border-slate-300 px-2 py-1 disabled:opacity-40"
                   >
                     Prev
                   </button>
-                  <span className="tabular-nums text-slate-300">
+                  <span className="tabular-nums text-slate-600">
                     {safeManualIdx + 1} / {sortedPages.length}
                   </span>
                   <button
@@ -1070,7 +1087,7 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
                       )
                     }
                     disabled={safeManualIdx >= sortedPages.length - 1}
-                    className="rounded border border-slate-700 px-2 py-1 disabled:opacity-40"
+                    className="rounded border border-slate-300 px-2 py-1 disabled:opacity-40"
                   >
                     Next
                   </button>
@@ -1080,7 +1097,7 @@ export function LabelCropTool({ products = [] }: LabelCropToolProps) {
               <button
                 type="button"
                 onClick={() => setShowManualCrop(false)}
-                className="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-400 hover:bg-slate-800 hover:text-white"
+                className="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-900"
               >
                 Close ✕
               </button>
