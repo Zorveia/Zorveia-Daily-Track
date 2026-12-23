@@ -37,6 +37,7 @@ export function ProductsManager({
   const [name, setName] = useState("");
   const [rateInput, setRateInput] = useState("");
   const [defaultSupplier, setDefaultSupplier] = useState("");
+  const [skusInput, setSkusInput] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -61,7 +62,8 @@ export function ProductsManager({
     return products.filter(
       (p) =>
         p.name.toLowerCase().includes(q) ||
-        (p.default_supplier ?? "").toLowerCase().includes(q)
+        (p.default_supplier ?? "").toLowerCase().includes(q) ||
+        (p.skus ?? []).some((sku) => sku.toLowerCase().includes(q))
     );
   }, [products, search]);
 
@@ -70,6 +72,7 @@ export function ProductsManager({
     setName(p.name);
     setRateInput(p.default_rate !== null ? String(p.default_rate) : "");
     setDefaultSupplier(p.default_supplier ?? "");
+    setSkusInput((p.skus ?? []).join(", "));
     setError(null);
   }
 
@@ -78,6 +81,7 @@ export function ProductsManager({
     setName("");
     setRateInput("");
     setDefaultSupplier("");
+    setSkusInput("");
     setError(null);
   }
 
@@ -101,10 +105,20 @@ export function ProductsManager({
       defaultRate = parsed;
     }
 
+    const skus = Array.from(
+      new Set(
+        skusInput
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+      )
+    );
+
     const payload: ProductInput = {
       name: trimmedName,
       default_rate: defaultRate,
       default_supplier: defaultSupplier.trim() || null,
+      skus,
     };
 
     setSubmitting(true);
@@ -246,6 +260,24 @@ export function ProductsManager({
                 disabled={setupRequired || submitting}
               />
             </div>
+
+            <div className="sm:col-span-3">
+              <label
+                htmlFor="product-skus"
+                className="mb-1 block text-xs font-medium text-slate-700"
+              >
+                SKUs for Label Matching (optional, comma-separated)
+              </label>
+              <input
+                id="product-skus"
+                type="text"
+                placeholder="e.g. KURTI-BLK-M, KURTI-BLK-L"
+                value={skusInput}
+                onChange={(e) => setSkusInput(e.target.value)}
+                disabled={setupRequired || submitting}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900 disabled:bg-slate-100"
+              />
+            </div>
           </div>
 
           {error && (
@@ -373,6 +405,9 @@ export function ProductsManager({
                         : "No default rate",
                       p.default_supplier
                         ? `Supplier: ${p.default_supplier}`
+                        : null,
+                      p.skus && p.skus.length > 0
+                        ? `SKUs: ${p.skus.join(", ")}`
                         : null,
                     ]
                       .filter(Boolean)

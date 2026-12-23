@@ -64,6 +64,7 @@ export interface Product {
   name: string;
   default_rate: number | null;
   default_supplier: string | null;
+  skus?: string[];
   created_at: string;
 }
 
@@ -71,6 +72,7 @@ export interface ProductInput {
   name: string;
   default_rate: number | null;
   default_supplier: string | null;
+  skus?: string[];
 }
 
 export type ActiveTab = "purchases" | "suppliers" | "products" | "settings";

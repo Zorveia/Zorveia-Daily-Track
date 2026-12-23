@@ -100,6 +100,13 @@ export async function parseProductsSheet(file: File): Promise<{
       "suppliername",
       "supplier",
     ]);
+    const skusRaw = getField(row, ["skus", "sku", "skucodes"]);
+    const skus = skusRaw
+      ? skusRaw
+          .split(/[,;|]/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [];
 
     let defaultRate: number | null = null;
     if (rateRaw !== "") {
@@ -116,6 +123,7 @@ export async function parseProductsSheet(file: File): Promise<{
       name,
       default_rate: defaultRate,
       default_supplier: supplier || null,
+      ...(skus.length > 0 ? { skus } : {}),
     });
   }
 

@@ -52,11 +52,15 @@ create table if not exists public.products (
   name text not null unique,
   default_rate numeric check (default_rate is null or default_rate >= 0),
   default_supplier text,
+  skus text[] not null default '{}',
   created_at timestamptz default now()
 );
 
 alter table public.products
   add column if not exists default_supplier text;
+
+alter table public.products
+  add column if not exists skus text[] not null default '{}';
 
 alter table public.products enable row level security;
 

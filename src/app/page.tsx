@@ -183,7 +183,7 @@ export default function HomePage() {
         .order("name", { ascending: true }),
       supabase
         .from("products")
-        .select("id, name, default_rate, default_supplier, created_at")
+        .select("id, name, default_rate, default_supplier, skus, created_at")
         .order("name", { ascending: true }),
     ]);
 
@@ -199,6 +199,15 @@ export default function HomePage() {
     if (prodRes.error) {
       if (isMissingTableError(prodRes.error.message)) {
         setProductsSetupRequired(true);
+      } else if (prodRes.error.message.includes("skus")) {
+        const fallback = await supabase
+          .from("products")
+          .select("id, name, default_rate, default_supplier, created_at")
+          .order("name", { ascending: true });
+        if (!fallback.error) {
+          setProductsSetupRequired(false);
+          setProducts((fallback.data ?? []) as Product[]);
+        }
       }
     } else {
       setProductsSetupRequired(false);
@@ -547,7 +556,7 @@ export default function HomePage() {
       />
 
       {activeSection === "label-crop" ? (
-        <LabelCropTool />
+        <LabelCropTool products={products} />
       ) : (
         <>
           {/* Navigation Tabs */}
