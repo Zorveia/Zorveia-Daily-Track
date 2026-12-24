@@ -197,9 +197,7 @@ export default function HomePage() {
     }
 
     if (prodRes.error) {
-      if (isMissingTableError(prodRes.error.message)) {
-        setProductsSetupRequired(true);
-      } else if (prodRes.error.message.includes("skus")) {
+      if (prodRes.error.message.includes("skus")) {
         const fallback = await supabase
           .from("products")
           .select("id, name, default_rate, default_supplier, created_at")
@@ -207,7 +205,11 @@ export default function HomePage() {
         if (!fallback.error) {
           setProductsSetupRequired(false);
           setProducts((fallback.data ?? []) as Product[]);
+        } else if (isMissingTableError(fallback.error.message)) {
+          setProductsSetupRequired(true);
         }
+      } else if (isMissingTableError(prodRes.error.message)) {
+        setProductsSetupRequired(true);
       }
     } else {
       setProductsSetupRequired(false);
@@ -402,7 +404,15 @@ export default function HomePage() {
 
   async function handleAddProduct(input: ProductInput) {
     const supabase = getSupabaseClient();
-    const { error: err } = await supabase.from("products").insert(input);
+    let { error: err } = await supabase.from("products").insert(input);
+    if (err && err.message.includes("skus")) {
+      const rest = {
+        name: input.name,
+        default_rate: input.default_rate,
+        default_supplier: input.default_supplier,
+      };
+      ({ error: err } = await supabase.from("products").insert(rest));
+    }
     if (err) {
       if (err.code === "23505") {
         throw new Error("A product with this name already exists.");
@@ -414,10 +424,21 @@ export default function HomePage() {
 
   async function handleUpdateProduct(id: string, input: ProductInput) {
     const supabase = getSupabaseClient();
-    const { error: err } = await supabase
+    let { error: err } = await supabase
       .from("products")
       .update(input)
       .eq("id", id);
+    if (err && err.message.includes("skus")) {
+      const rest = {
+        name: input.name,
+        default_rate: input.default_rate,
+        default_supplier: input.default_supplier,
+      };
+      ({ error: err } = await supabase
+        .from("products")
+        .update(rest)
+        .eq("id", id));
+    }
     if (err) {
       if (err.code === "23505") {
         throw new Error("A product with this name already exists.");
